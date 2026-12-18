@@ -2,7 +2,19 @@
 
 > 配套：[README](../README.md) · 后端设计与 API 契约草案见 [roomcrate-server](https://github.com/narrandi/roomcrate-server)
 >
-> 讨论稿 v0.2（2026-12-18）。不绑定框架、组件库或构建工具。
+> 讨论稿 v0.3（2026-12-18）。技术选型见下节；页面视觉设计另行讨论。
+
+## 技术选型
+
+当前实现采用以下 TypeScript 技术栈：
+
+- **编程语言**：TypeScript，启用 `strict`。
+- **界面框架**：React 19，使用函数组件与内置 hooks/reducer；不引入额外的状态管理库或路由库。
+- **构建与包管理**：Vite（React 插件），Node.js 22.12+；使用 `npm` 管理依赖并提交 `package-lock.json`。
+- **测试**：Vitest + jsdom + React Testing Library 用于单元与组件测试；Playwright（Chromium）用于浏览器端流程测试。
+- **代码检查**：ESLint。
+
+页面视觉设计、UI 组件库、CSS/样式方案和图标另行讨论，本文件暂不展开。
 
 ## 1. 定位与范围
 
