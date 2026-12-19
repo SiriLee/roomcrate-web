@@ -118,15 +118,17 @@ async function captureError(run: () => Promise<unknown>) {
   throw new Error('Expected the operation to reject with RoomCrateError');
 }
 
-function readBlobBytes(blob: Blob): Promise<number[]> {
-  return new Promise((resolve, reject) => {
+async function readBlobBytes(blob: Blob): Promise<number[]> {
+  if (typeof blob.arrayBuffer === 'function') {
+    return [...new Uint8Array(await blob.arrayBuffer())];
+  }
+  const buffer = await new Promise<ArrayBuffer>((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => {
-      resolve([...new Uint8Array(reader.result as ArrayBuffer)]);
-    };
+    reader.onload = () => resolve(reader.result as ArrayBuffer);
     reader.onerror = () => reject(reader.error);
     reader.readAsArrayBuffer(blob);
   });
+  return [...new Uint8Array(buffer)];
 }
 
 describe('RoomApi createRoom', () => {
