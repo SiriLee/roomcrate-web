@@ -120,6 +120,82 @@ describe('FileCard preview and metadata', () => {
     expect(browser.downloadBlob).toHaveBeenCalledTimes(1);
   });
 
+  it('retries the preview for a refreshed entry with the same id while retaining the failure for unrelated rerenders', () => {
+    const entry = fileEntry({
+      name: 'photo.png',
+      mime: 'image/png',
+      previewable: true,
+    });
+    const { rerender, previewUrl, browser, onDownload, onNotice } = setup(entry);
+
+    fireEvent.error(screen.getByRole('img', { name: 'photo.png' }));
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.getByText(/图片预览加载失败/)).toBeInTheDocument();
+
+    rerender(
+      <FileCard
+        entry={entry}
+        previewUrl={previewUrl}
+        disabled
+        onDownload={onDownload}
+        onNotice={onNotice}
+        browser={browser}
+      />,
+    );
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.getByText(/图片预览加载失败/)).toBeInTheDocument();
+
+    const refreshedEntry: FileEntry = {
+      ...entry,
+      senderLabel: 'Bob',
+    };
+    rerender(
+      <FileCard
+        entry={refreshedEntry}
+        previewUrl={previewUrl}
+        disabled={false}
+        onDownload={onDownload}
+        onNotice={onNotice}
+        browser={browser}
+      />,
+    );
+    const retriedImage = screen.getByRole('img', { name: 'photo.png' });
+    expect(retriedImage).toHaveAttribute('src', previewUrl);
+    expect(screen.queryByText(/图片预览加载失败/)).toBeNull();
+    expect(screen.getByText('Bob')).toBeInTheDocument();
+  });
+
+  it('retries the preview when only the preview URL changes', () => {
+    const entry = fileEntry({
+      name: 'photo.png',
+      mime: 'image/png',
+      previewable: true,
+    });
+    const { rerender, previewUrl, browser, onDownload, onNotice } = setup(entry);
+
+    fireEvent.error(screen.getByRole('img', { name: 'photo.png' }));
+    expect(screen.queryByRole('img')).toBeNull();
+    const newPreviewUrl =
+      'https://api.example.test/api/v1/files/e_file?code=NEWCODE';
+    rerender(
+      <FileCard
+        entry={entry}
+        previewUrl={newPreviewUrl}
+        disabled={false}
+        onDownload={onDownload}
+        onNotice={onNotice}
+        browser={browser}
+      />,
+    );
+
+    expect(screen.getByRole('img', { name: 'photo.png' })).toHaveAttribute(
+      'src',
+      newPreviewUrl,
+    );
+    expect(screen.queryByText(/图片预览加载失败/)).toBeNull();
+    expect(previewUrl).not.toBe(newPreviewUrl);
+  });
+
   it.each([
     ['bitmap marked not previewable', { name: 'photo.png', mime: 'image/png', previewable: false }],
     ['SVG marked previewable', { name: 'vector.svg', mime: 'image/svg+xml', previewable: true }],

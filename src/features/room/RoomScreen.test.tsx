@@ -572,4 +572,40 @@ describe('RoomScreen bitmap preview and controlled download', () => {
     expect(screen.getByLabelText('文本内容')).toBeDisabled();
     expect(browser.downloadBlob).not.toHaveBeenCalled();
   });
+
+  it('shows the preview image again after a successful refresh replaces the failed entry with the same id', async () => {
+    const user = userEvent.setup();
+    const previewable = fileEntry('e_preview', 1, {
+      name: 'photo.png',
+      size: 2048,
+      mime: 'image/png',
+      previewable: true,
+    });
+    const { api } = setup(snapshotWith([previewable]));
+
+    fireEvent.error(screen.getByRole('img', { name: 'photo.png' }));
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.getByText(/图片预览加载失败/)).toBeInTheDocument();
+
+    api.getSnapshot.mockResolvedValueOnce(
+      snapshotWith([
+        fileEntry(
+          'e_preview',
+          1,
+          {
+            name: 'photo.png',
+            size: 2048,
+            mime: 'image/png',
+            previewable: true,
+          },
+          null,
+        ),
+      ]),
+    );
+    await user.click(screen.getByRole('button', { name: '刷新' }));
+
+    expect(await screen.findByRole('img', { name: 'photo.png' })).toBeInTheDocument();
+    expect(screen.queryByText(/图片预览加载失败/)).toBeNull();
+    expect(api.getSnapshot).toHaveBeenCalledTimes(1);
+  });
 });
