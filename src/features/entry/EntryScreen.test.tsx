@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi, type Mock } from 'vitest';
 
@@ -237,6 +237,40 @@ describe('EntryScreen create room flow', () => {
       }),
     );
   });
+
+  it('blocks other entry flows while creating and still shows credentials when creation resolves late', async () => {
+    const user = userEvent.setup();
+    const { api, storage, onOpenRoom } = setup();
+    let resolveCreate!: (room: CreatedRoom) => void;
+    const pendingCreate = new Promise<CreatedRoom>((resolve) => {
+      resolveCreate = resolve;
+    });
+    api.createRoom.mockReturnValue(pendingCreate);
+    api.getSnapshot.mockResolvedValue(snapshot);
+    fireEvent.change(screen.getByLabelText('邀请码'), {
+      target: { value: 'K7Q2M9' },
+    });
+
+    await user.click(screen.getByRole('button', { name: '创建房间' }));
+
+    expect(screen.getByRole('button', { name: '创建房间' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '进入房间' })).toBeDisabled();
+    const form = screen.getByLabelText('邀请码').closest('form');
+    expect(form).not.toBeNull();
+    fireEvent.submit(form!);
+    expect(api.getSnapshot).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveCreate(createdRoom);
+      await pendingCreate;
+    });
+
+    expect(await screen.findByDisplayValue('K7Q2M9')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('host-token-sensitive')).toBeInTheDocument();
+    expect(api.getSnapshot).not.toHaveBeenCalled();
+    expect(onOpenRoom).not.toHaveBeenCalled();
+    expect(storage.saveRoom).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('EntryScreen invite-code and saved-room entry', () => {
@@ -379,6 +413,79 @@ describe('EntryScreen invite-code and saved-room entry', () => {
     expect(storage.removeRoom).toHaveBeenCalledWith('ABCD12');
     expect(api.getSnapshot).toHaveBeenCalledTimes(callsBeforeRemove);
     expect(screen.queryByRole('button', { name: '进入 ABCD12' })).toBeNull();
+  });
+
+  it('blocks a competing invite-code submit while a saved room is opening', async () => {
+    const user = userEvent.setup();
+    const saved: SavedRoom = {
+      inviteCode: 'K7Q2M9',
+      hostToken: 'saved-host-token',
+    };
+    const { api, onOpenRoom } = setup([saved]);
+    let resolveSaved!: (snapshot: RoomSnapshot) => void;
+    const pendingSaved = new Promise<RoomSnapshot>((resolve) => {
+      resolveSaved = resolve;
+    });
+    api.getSnapshot.mockReturnValueOnce(pendingSaved);
+    fireEvent.change(screen.getByLabelText('邀请码'), {
+      target: { value: 'ABCD12' },
+    });
+
+    await user.click(screen.getByRole('button', { name: '进入 K7Q2M9' }));
+    expect(screen.getByRole('button', { name: '进入房间' })).toBeDisabled();
+    fireEvent.submit(screen.getByLabelText('邀请码').closest('form')!);
+    expect(api.getSnapshot).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveSaved(snapshot);
+      await pendingSaved;
+    });
+
+    expect(onOpenRoom).toHaveBeenCalledTimes(1);
+    expect(onOpenRoom).toHaveBeenCalledWith({
+      inviteCode: 'K7Q2M9',
+      hostToken: 'saved-host-token',
+      snapshot,
+      notice: null,
+    });
+  });
+
+  it('reports a local removal failure without replacing the 404 state or hiding the retry button', async () => {
+    const user = userEvent.setup();
+    const saved: SavedRoom = {
+      inviteCode: 'ABCD12',
+      hostToken: null,
+    };
+    const { api, storage, getRooms } = setup([saved]);
+    api.getSnapshot.mockRejectedValue(
+      apiError('room_not_found', 404, 'gone'),
+    );
+    await user.click(screen.getByRole('button', { name: '进入 ABCD12' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '房间不存在或已关闭，请确认邀请码',
+    );
+    storage.removeRoom.mockReturnValueOnce(false);
+
+    await user.click(screen.getByRole('button', { name: '仅移除本机记录' }));
+
+    const failureAlert = screen.getByRole('alert');
+    expect(failureAlert).toHaveTextContent(
+      '本机记录移除失败，请检查浏览器存储设置。',
+    );
+    expect(failureAlert).toHaveTextContent(
+      '房间不存在或已关闭，请确认邀请码',
+    );
+    expect(failureAlert).not.toHaveTextContent('服务响应异常');
+    expect(getRooms()).toEqual([saved]);
+    expect(
+      screen.getByRole('button', { name: '仅移除本机记录' }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '仅移除本机记录' }));
+    expect(getRooms()).toEqual([]);
+    expect(
+      screen.queryByRole('button', { name: '仅移除本机记录' }),
+    ).toBeNull();
   });
 });
 

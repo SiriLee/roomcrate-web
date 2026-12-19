@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import {
   errorMessage,
@@ -35,6 +35,8 @@ interface SavedRoomFailure {
   error: RoomCrateError;
 }
 
+type EntryOperation = 'create' | 'code' | `saved:${string}`;
+
 function asRoomCrateError(error: unknown): RoomCrateError {
   if (error instanceof RoomCrateError) {
     return error;
@@ -60,25 +62,43 @@ export function EntryScreen({
   const [labelError, setLabelError] = useState<string | null>(null);
   const [entryCode, setEntryCode] = useState('');
   const [entryError, setEntryError] = useState<string | null>(null);
-  const [entryBusy, setEntryBusy] = useState(false);
-  const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [createdRoom, setCreatedRoom] = useState<CreatedRoom | null>(null);
   const [storageOk, setStorageOk] = useState(true);
   const [savedFailure, setSavedFailure] = useState<SavedRoomFailure | null>(
     null,
   );
-  const [savedBusy, setSavedBusy] = useState<string | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const [busyOperation, setBusyOperation] = useState<EntryOperation | null>(
+    null,
+  );
+  const operationRef = useRef<EntryOperation | null>(null);
+  const entryBlocked = busyOperation !== null;
+
+  function beginOperation(operation: EntryOperation): boolean {
+    if (operationRef.current !== null) {
+      return false;
+    }
+    operationRef.current = operation;
+    setBusyOperation(operation);
+    return true;
+  }
+
+  function finishOperation(operation: EntryOperation): void {
+    if (operationRef.current === operation) {
+      operationRef.current = null;
+      setBusyOperation(null);
+    }
+  }
 
   function refreshSavedRooms() {
     setSavedRooms(storage.listRooms());
   }
 
   async function createRoom() {
-    if (creating) {
+    if (!beginOperation('create')) {
       return;
     }
-    setCreating(true);
     setCreateError(null);
     try {
       const room = await api.createRoom();
@@ -92,7 +112,7 @@ export function EntryScreen({
     } catch (error) {
       setCreateError(errorMessage(asRoomCrateError(error)));
     } finally {
-      setCreating(false);
+      finishOperation('create');
     }
   }
 
@@ -116,7 +136,7 @@ export function EntryScreen({
 
   async function enterByCode(event: React.FormEvent) {
     event.preventDefault();
-    if (entryBusy) {
+    if (operationRef.current !== null) {
       return;
     }
     setEntryError(null);
@@ -126,7 +146,9 @@ export function EntryScreen({
       return;
     }
 
-    setEntryBusy(true);
+    if (!beginOperation('code')) {
+      return;
+    }
     try {
       const snapshot = await api.getSnapshot(normalized);
       const existing = storage.findByCode(normalized);
@@ -144,16 +166,17 @@ export function EntryScreen({
     } catch (error) {
       setEntryError(errorMessage(asRoomCrateError(error)));
     } finally {
-      setEntryBusy(false);
+      finishOperation('code');
     }
   }
 
   async function enterSavedRoom(room: SavedRoom) {
-    if (savedBusy !== null) {
+    const operation: EntryOperation = `saved:${room.inviteCode}`;
+    if (!beginOperation(operation)) {
       return;
     }
-    setSavedBusy(room.inviteCode);
     setSavedFailure(null);
+    setRemoveError(null);
     try {
       const snapshot = await api.getSnapshot(room.inviteCode);
       onOpenRoom({
@@ -168,21 +191,16 @@ export function EntryScreen({
         error: asRoomCrateError(error),
       });
     } finally {
-      setSavedBusy(null);
+      finishOperation(operation);
     }
   }
 
   function removeSavedRecord(inviteCode: string) {
     if (!storage.removeRoom(inviteCode)) {
-      setSavedFailure({
-        inviteCode,
-        error: new RoomCrateError({
-          kind: 'invalid_response',
-          message: '本机记录移除失败，请检查浏览器存储设置。',
-        }),
-      });
+      setRemoveError('本机记录移除失败，请检查浏览器存储设置。');
       return;
     }
+    setRemoveError(null);
     setSavedFailure(null);
     refreshSavedRooms();
   }
@@ -218,7 +236,7 @@ export function EntryScreen({
                     <span>{room.inviteCode}</span>
                     <button
                       type="button"
-                      disabled={savedBusy !== null}
+                      disabled={entryBlocked}
                       onClick={() => void enterSavedRoom(room)}
                     >
                       进入 {room.inviteCode}
@@ -232,9 +250,11 @@ export function EntryScreen({
           {savedFailure !== null && (
             <div role="alert">
               <p>{errorMessage(savedFailure.error)}</p>
+              {removeError !== null && <p>{removeError}</p>}
               {isRoomUnavailable(savedFailure.error) && (
                 <button
                   type="button"
+                  disabled={entryBlocked}
                   onClick={() => removeSavedRecord(savedFailure.inviteCode)}
                 >
                   仅移除本机记录
@@ -246,7 +266,7 @@ export function EntryScreen({
           <section aria-label="创建房间">
             <button
               type="button"
-              disabled={creating}
+              disabled={entryBlocked}
               onClick={() => void createRoom()}
             >
               创建房间
@@ -259,9 +279,10 @@ export function EntryScreen({
             <input
               id="entry-invite-code"
               value={entryCode}
+              disabled={entryBlocked}
               onChange={(event) => setEntryCode(event.target.value)}
             />
-            <button type="submit" disabled={entryBusy}>
+            <button type="submit" disabled={entryBlocked}>
               进入房间
             </button>
           </form>
