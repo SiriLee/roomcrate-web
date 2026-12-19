@@ -48,7 +48,7 @@ npm run dev
 
 默认构建的 API 基础地址为同源 `/api/v1`（`VITE_ROOMCRATE_API_ORIGIN` 留空）。前端与后端不同源时，需要在构建时把 `VITE_ROOMCRATE_API_ORIGIN` 设为后端 `http(s)` origin（不带路径、查询或片段），按环境重新构建，并把前端 origin 加入服务端 `cors_origins`（不支持通配符）。
 
-roomcrate-server 本身不提供 TLS 终止，当前设计面向受控局域网/WireGuard 内的明文 HTTP。生产环境建议使用 HTTPS，避免管理令牌以明文传输；HTTPS 应由反向代理或外部入口提供。
+roomcrate-server 本身不提供 TLS 终止。当前开发或可信内网/WireGuard 环境可使用 HTTP；凡跨不可信网络或生产部署必须使用 HTTPS，否则管理令牌会以明文传输。HTTPS 应由反向代理或外部入口提供。
 
 ## CI 与发布
 
