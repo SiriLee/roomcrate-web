@@ -118,6 +118,17 @@ async function captureError(run: () => Promise<unknown>) {
   throw new Error('Expected the operation to reject with RoomCrateError');
 }
 
+function readBlobBytes(blob: Blob): Promise<number[]> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      resolve([...new Uint8Array(reader.result as ArrayBuffer)]);
+    };
+    reader.onerror = () => reject(reader.error);
+    reader.readAsArrayBuffer(blob);
+  });
+}
+
 describe('RoomApi createRoom', () => {
   it('posts without credentials or a body and maps the created room', async () => {
     const { api, calls } = setup(() => jsonResponse(createdDto, 201));
@@ -402,7 +413,7 @@ describe('RoomApi host operations and download', () => {
       'X-Room-Code': 'K7Q2M9',
     });
     expect(blob.size).toBe(3);
-    expect([...new Uint8Array(await blob.arrayBuffer())]).toEqual([1, 2, 3]);
+    expect(await readBlobBytes(blob)).toEqual([1, 2, 3]);
   });
 
   it('rejects a download error body as an API error', async () => {

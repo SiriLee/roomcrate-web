@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   buildApiUrl,
@@ -8,6 +8,14 @@ import {
 } from './app-config';
 
 describe('readRuntimeConfig', () => {
+  beforeEach(() => {
+    vi.stubEnv('VITE_ROOMCRATE_API_ORIGIN', '');
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('defaults to the same-origin API base when the value is empty', () => {
     expect(readRuntimeConfig('')).toEqual({
       apiOrigin: null,
@@ -25,6 +33,15 @@ describe('readRuntimeConfig', () => {
 
   it('normalizes an absolute HTTP(S) origin', () => {
     expect(readRuntimeConfig('http://192.168.1.10:8080/')).toEqual({
+      apiOrigin: 'http://192.168.1.10:8080',
+      apiBaseUrl: 'http://192.168.1.10:8080/api/v1',
+    });
+  });
+
+  it('reads VITE_ROOMCRATE_API_ORIGIN when no explicit value is passed', () => {
+    vi.stubEnv('VITE_ROOMCRATE_API_ORIGIN', 'http://192.168.1.10:8080/');
+
+    expect(readRuntimeConfig()).toEqual({
       apiOrigin: 'http://192.168.1.10:8080',
       apiBaseUrl: 'http://192.168.1.10:8080/api/v1',
     });
