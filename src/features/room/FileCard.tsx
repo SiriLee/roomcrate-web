@@ -34,10 +34,17 @@ export function FileCard({
   onNotice,
   browser,
 }: FileCardProps) {
-  const [previewFailed, setPreviewFailed] = useState(false);
+  const [failedPreview, setFailedPreview] = useState<{
+    entry: FileEntry;
+    previewUrl: string;
+  } | null>(null);
   const [downloading, setDownloading] = useState(false);
   const downloadingRef = useRef(false);
   const previewable = canPreviewInline(entry.file);
+  const previewFailed =
+    failedPreview !== null &&
+    failedPreview.entry === entry &&
+    failedPreview.previewUrl === previewUrl;
 
   async function download() {
     if (disabled || downloadingRef.current) {
@@ -72,7 +79,7 @@ export function FileCard({
         <img
           src={previewUrl}
           alt={entry.file.name}
-          onError={() => setPreviewFailed(true)}
+          onError={() => setFailedPreview({ entry, previewUrl })}
         />
       )}
       {previewable && previewFailed && (
