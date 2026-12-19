@@ -1,9 +1,63 @@
 # RoomCrate Web
 
-RoomCrate 的浏览器端（B/S）界面项目（设计阶段）。独立构建，通过 HTTP API 与 [roomcrate-server](https://github.com/narrandi/roomcrate-server) 通信。
+[![CI](https://github.com/narrandi/roomcrate-web/actions/workflows/ci.yml/badge.svg)](https://github.com/narrandi/roomcrate-web/actions/workflows/ci.yml)
+
+RoomCrate 的浏览器端（B/S）界面项目，使用 React、TypeScript 和 Vite 构建，通过 HTTP API 与 [roomcrate-server](https://github.com/narrandi/roomcrate-server) 通信。独立构建和部署。
+
+## 当前状态
+
+- 已完成前端基础设施：工程脚手架与运行时配置、类型化 HTTP API 客户端、领域逻辑、房间状态机/控制器、浏览器平台适配层，以及对应的单元测试。
+- 页面 UI 尚未实现，入口页、房间页等仍待开发；范围见 [前端设计](docs/frontend-design.md)。
+- Playwright 浏览器端流程测试尚未接入。
 
 ## 文档
 
 - [前端设计](docs/frontend-design.md)
 
-当前仓库处于初始化阶段，实现尚未开始。
+## 开发
+
+要求 Node.js 22.12+（见 [package.json](package.json) 的 `engines`），使用 `npm` 管理依赖并提交 `package-lock.json`。
+
+```bash
+npm ci
+npm run dev
+```
+
+| 命令 | 说明 |
+| --- | --- |
+| `npm run dev` | 启动 Vite 开发服务器 |
+| `npm run lint` | 运行 ESLint |
+| `npm run typecheck` | 检查 TypeScript 类型 |
+| `npm run test` | 以监听模式运行 Vitest |
+| `npm run test:run` | 运行一次 Vitest |
+| `npm run build` | 类型检查并构建生产产物到 `dist/` |
+| `npm run preview` | 本地预览构建产物 |
+
+## 部署
+
+推荐由 roomcrate-server 同源托管 `dist/`：
+
+1. 使用 CI 构建产物，或从 GitHub Release 下载 `roomcrate-web-<version>-dist.tar.gz` 并校验 `.sha256`。
+2. 解压到服务端配置的 `static_dir`，该目录需要包含 `index.html`：
+
+   ```bash
+   tar -xzf roomcrate-web-<version>-dist.tar.gz -C /path/to/roomcrate-web
+   ```
+
+3. 在 roomcrate-server 的配置中设置 `static_dir`，重启后访问服务地址即可。服务端静态托管与 SPA 回退细节见 [roomcrate-server 文档](https://github.com/narrandi/roomcrate-server#静态前端托管)。
+
+默认构建的 API 基础地址为同源 `/api/v1`（`VITE_ROOMCRATE_API_ORIGIN` 留空）。前端与后端不同源时，需要在构建时把 `VITE_ROOMCRATE_API_ORIGIN` 设为后端 `http(s)` origin（不带路径、查询或片段），按环境重新构建，并把前端 origin 加入服务端 `cors_origins`（不支持通配符）。生产环境必须使用 HTTPS，避免管理令牌以明文传输。
+
+## CI 与发布
+
+- CI 在 `main` 推送和 Pull Request 时运行，覆盖 Node.js 22.12 与 24，执行 lint、typecheck、测试和构建。
+- Release 工作流在推送 `v*` 标签时构建并发布 GitHub Release 制品：
+  - `roomcrate-web-<version>-dist.tar.gz`：`dist/` 内容，`index.html` 位于归档根目录；
+  - `roomcrate-web-<version>-dist.tar.gz.sha256`；
+  - `roomcrate-web-manifest.json`：版本、提交、引用、Node.js 版本与构建时的 API origin。
+- 手动触发 Release 工作流只上传 workflow artifact，不创建 GitHub Release。
+- 部署应以 Release 制品为来源，不要提交 `dist/`（已在 `.gitignore` 中忽略）。
+
+## 许可证
+
+[MIT](LICENSE)
