@@ -1,0 +1,193 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi, type Mock } from 'vitest';
+
+import { readRuntimeConfig } from './app-config';
+import type { RoomApi } from './api/room-api';
+import type {
+  CreatedRoom,
+  RoomSnapshot,
+} from './domain/types';
+import type { BrowserActions } from './platform/browser-actions';
+import type {
+  RoomStorage,
+  SavedRoom,
+} from './platform/room-storage';
+import type { AppServices } from './services';
+import { App } from './App';
+
+const createdRoom: CreatedRoom = {
+  inviteCode: 'K7Q2M9',
+  hostToken: 'host-token-sensitive',
+  createdAt: '2026-12-18T03:00:00Z',
+  expiresAt: '2026-12-19T03:00:00Z',
+};
+
+const snapshot: RoomSnapshot = {
+  room: {
+    createdAt: createdRoom.createdAt,
+    expiresAt: createdRoom.expiresAt,
+  },
+  entries: [
+    {
+      id: 'e_one',
+      seq: 1,
+      kind: 'text',
+      createdAt: '2026-12-18T03:05:00Z',
+      senderLabel: null,
+      sourceIp: '192.168.1.10',
+      text: 'hello room',
+    },
+  ],
+};
+
+function createHarness(initialRooms: SavedRoom[] = [], initialLabel = '') {
+  let rooms = [...initialRooms];
+  let label = initialLabel;
+  type MockedStorage = RoomStorage & { [K in keyof RoomStorage]: Mock };
+  const storage = {
+    listRooms: vi.fn(() => rooms.map((room) => ({ ...room }))),
+    findByCode: vi.fn(
+      (inviteCode) =>
+        rooms.find((room) => room.inviteCode === inviteCode) ?? null,
+    ),
+    saveRoom: vi.fn((room: SavedRoom) => {
+      const index = rooms.findIndex(
+        (existing) => existing.inviteCode === room.inviteCode,
+      );
+      if (index >= 0) {
+        rooms[index] = { ...room };
+      } else {
+        rooms.push({ ...room });
+      }
+      return true;
+    }),
+    removeRoom: vi.fn((inviteCode: string) => {
+      rooms = rooms.filter((room) => room.inviteCode !== inviteCode);
+      return true;
+    }),
+    getSenderLabel: vi.fn(() => label),
+    setSenderLabel: vi.fn((next: string) => {
+      label = next;
+      return true;
+    }),
+  } as unknown as MockedStorage;
+
+  const api = {
+    createRoom: vi.fn(),
+    getSnapshot: vi.fn(),
+    sendText: vi.fn(),
+    uploadFile: vi.fn(),
+    deleteEntry: vi.fn(),
+    closeRoom: vi.fn(),
+    downloadFile: vi.fn(),
+  } as unknown as RoomApi & {
+    [K in keyof RoomApi]: ReturnType<typeof vi.fn>;
+  };
+  const browser: BrowserActions = {
+    copyText: vi.fn().mockResolvedValue(true),
+    downloadBlob: vi.fn(),
+  };
+  const services: AppServices = {
+    api,
+    storage,
+    browser,
+    config: readRuntimeConfig(''),
+  };
+  return { services, api, storage, getRooms: () => rooms };
+}
+
+describe('App view wiring', () => {
+  it('starts on the entry view even with saved rooms and does not auto-request', () => {
+    const initialRoom: SavedRoom = {
+      inviteCode: 'K7Q2M9',
+      hostToken: 'saved-token',
+    };
+    const { services, api } = createHarness([initialRoom]);
+
+    render(<App services={services} />);
+
+    expect(screen.getByRole('button', { name: '创建房间' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '进入 K7Q2M9' })).toBeInTheDocument();
+    expect(api.createRoom).not.toHaveBeenCalled();
+    expect(api.getSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('switches to the room after creating without fetching a snapshot, and returns to entry on reload without auto-opening', async () => {
+    const user = userEvent.setup();
+    const { services, api, storage, getRooms } = createHarness();
+    api.createRoom.mockResolvedValue(createdRoom);
+    const first = render(<App services={services} />);
+
+    await user.click(screen.getByRole('button', { name: '创建房间' }));
+    await user.click(await screen.findByRole('button', { name: '进入房间' }));
+
+    expect(screen.getByRole('region', { name: '房间' })).toBeInTheDocument();
+    expect(api.createRoom).toHaveBeenCalledTimes(1);
+    expect(api.getSnapshot).not.toHaveBeenCalled();
+    expect(getRooms()).toEqual([
+      { inviteCode: 'K7Q2M9', hostToken: 'host-token-sensitive' },
+    ]);
+
+    first.unmount();
+    render(<App services={services} />);
+
+    expect(screen.getByRole('button', { name: '创建房间' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '进入 K7Q2M9' })).toBeInTheDocument();
+    expect(api.getSnapshot).not.toHaveBeenCalled();
+    expect(storage.listRooms).toHaveBeenCalled();
+  });
+
+  it('enters by invite code and shows the fetched snapshot in the room', async () => {
+    const user = userEvent.setup();
+    const { services, api } = createHarness();
+    api.getSnapshot.mockResolvedValue(snapshot);
+    render(<App services={services} />);
+
+    await user.type(screen.getByLabelText('邀请码'), 'k7q2m9');
+    await user.click(screen.getByRole('button', { name: '进入房间' }));
+
+    expect(api.getSnapshot).toHaveBeenCalledWith('K7Q2M9');
+    expect(screen.getByRole('region', { name: '房间' })).toBeInTheDocument();
+    expect(screen.getByText('hello room')).toBeInTheDocument();
+  });
+
+  it('leaves by cleaning only the local record and returning to entry', async () => {
+    const user = userEvent.setup();
+    const saved: SavedRoom[] = [
+      { inviteCode: 'K7Q2M9', hostToken: 'saved-token' },
+    ];
+    const { services, api, storage, getRooms } = createHarness(saved);
+    api.getSnapshot.mockResolvedValue(snapshot);
+    render(<App services={services} />);
+
+    await user.click(screen.getByRole('button', { name: '进入 K7Q2M9' }));
+    await screen.findByText('hello room');
+    const callsBeforeLeave = api.getSnapshot.mock.calls.length;
+
+    await user.click(screen.getByRole('button', { name: /离开/ }));
+
+    expect(screen.getByRole('button', { name: '创建房间' })).toBeInTheDocument();
+    expect(storage.removeRoom).toHaveBeenCalledWith('K7Q2M9');
+    expect(getRooms()).toEqual([]);
+    expect(api.getSnapshot).toHaveBeenCalledTimes(callsBeforeLeave);
+  });
+
+  it('returns to entry and warns when local cleanup fails on leave', async () => {
+    const user = userEvent.setup();
+    const saved: SavedRoom[] = [
+      { inviteCode: 'K7Q2M9', hostToken: 'saved-token' },
+    ];
+    const { services, api, storage } = createHarness(saved);
+    api.getSnapshot.mockResolvedValue(snapshot);
+    storage.removeRoom.mockReturnValue(false);
+    render(<App services={services} />);
+
+    await user.click(screen.getByRole('button', { name: '进入 K7Q2M9' }));
+    await screen.findByText('hello room');
+    await user.click(screen.getByRole('button', { name: /离开/ }));
+
+    expect(screen.getByRole('button', { name: '创建房间' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/未能清理/);
+  });
+});
