@@ -527,6 +527,16 @@ describe('RoomScreen bitmap preview and controlled download', () => {
     expect(browser.downloadBlob).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: '下载 report.pdf' })).toBeEnabled();
     expect(api.downloadFile).toHaveBeenCalledTimes(1);
+
+    const retryBlob = new Blob(['retried file bytes']);
+    api.downloadFile.mockResolvedValueOnce(retryBlob);
+    await user.click(screen.getByRole('button', { name: '下载 report.pdf' }));
+
+    await waitFor(() =>
+      expect(browser.downloadBlob).toHaveBeenCalledWith(retryBlob, 'report.pdf'),
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(api.downloadFile).toHaveBeenCalledTimes(2);
   });
 
   it('removes the file and keeps the parent notice visible when download returns entry_not_found', async () => {

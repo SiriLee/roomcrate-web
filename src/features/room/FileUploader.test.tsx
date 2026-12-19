@@ -129,14 +129,14 @@ describe('FileUploader status and disablement', () => {
     expect(queue.retryFailed).toHaveBeenCalledTimes(1);
   });
 
-  it('blocks new selection and drops while busy but keeps manual retry available', async () => {
+  it('blocks new selection, drops, and retry while busy, then allows manual retry after the batch ends', async () => {
     const user = userEvent.setup();
     const error = new RoomCrateError({ kind: 'network', message: 'offline' });
     const queue = createQueue({
       busy: true,
       items: [uploadItem('f', 'failed.txt', 'failed', error)],
     });
-    render(<FileUploader disabled={false} queue={queue} />);
+    const { rerender } = render(<FileUploader disabled={false} queue={queue} />);
     const input = screen.getByLabelText('选择文件上传');
     const zone = screen.getByLabelText('拖放文件区域');
     const dataTransfer = { files: [file('dropped.txt')] } as unknown as DataTransfer;
@@ -144,8 +144,12 @@ describe('FileUploader status and disablement', () => {
     expect(input).toBeDisabled();
     fireEvent.drop(zone, { dataTransfer });
     expect(queue.addFiles).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: '重试失败文件' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '重试失败文件' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: '重试失败文件' }));
+    expect(queue.retryFailed).not.toHaveBeenCalled();
 
+    rerender(<FileUploader disabled={false} queue={{ ...queue, busy: false }} />);
+    expect(screen.getByRole('button', { name: '重试失败文件' })).toBeEnabled();
     await user.click(screen.getByRole('button', { name: '重试失败文件' }));
     expect(queue.retryFailed).toHaveBeenCalledTimes(1);
   });

@@ -92,7 +92,10 @@ export function RoomScreen(props: RoomScreenProps) {
         config={services.config}
         canManage={hostToken !== null}
         disabled={actionsDisabled}
-        onDownload={(entry) => controller.downloadFile(entry)}
+        onDownload={(entry) => {
+          setActionNotice(null);
+          return controller.downloadFile(entry);
+        }}
         onNotice={setActionNotice}
         browser={services.browser}
       />

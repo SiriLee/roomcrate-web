@@ -78,7 +78,7 @@ export function FileUploader({ disabled, queue }: FileUploaderProps) {
       {hasFailed && (
         <button
           type="button"
-          disabled={disabled}
+          disabled={disabled || queue.busy}
           onClick={() => void queue.retryFailed()}
         >
           重试失败文件

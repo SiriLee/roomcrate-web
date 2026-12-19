@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { errorMessage, RoomCrateError } from '../../api/errors';
 import { canPreviewInline } from '../../domain/entries';
@@ -36,12 +36,14 @@ export function FileCard({
 }: FileCardProps) {
   const [previewFailed, setPreviewFailed] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const downloadingRef = useRef(false);
   const previewable = canPreviewInline(entry.file);
 
   async function download() {
-    if (disabled || downloading) {
+    if (disabled || downloadingRef.current) {
       return;
     }
+    downloadingRef.current = true;
     setDownloading(true);
     try {
       const result = await onDownload(entry);
@@ -53,6 +55,7 @@ export function FileCard({
     } catch (error) {
       onNotice(errorMessage(asRoomCrateError(error)));
     } finally {
+      downloadingRef.current = false;
       setDownloading(false);
     }
   }
