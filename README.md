@@ -7,8 +7,8 @@ RoomCrate 的浏览器端（B/S）界面项目，使用 React、TypeScript 和 V
 ## 当前状态
 
 - 已完成前端基础设施：工程脚手架与运行时配置、类型化 HTTP API 客户端、领域逻辑、房间状态机/控制器、浏览器平台适配层，以及对应的单元测试。
-- 页面 UI 尚未实现，入口页、房间页等仍待开发；范围见 [前端设计](docs/frontend-design.md)。
-- Playwright 浏览器端流程测试尚未接入。
+- 已实现基础交互页面：入口创建、邀请码与本机列表进入、创建凭证展示/复制/导出与降级提示、本机展示标识、房间条目安全展示、手动刷新和文本发送。
+- 多文件上传、位图预览与下载、创建者删除/关房管理入口以及 Playwright 浏览器端流程测试尚待后续切片；范围见 [前端设计](docs/frontend-design.md)。
 
 ## 文档
 
@@ -16,7 +16,7 @@ RoomCrate 的浏览器端（B/S）界面项目，使用 React、TypeScript 和 V
 
 ## 开发
 
-要求 Node.js 22.12+（见 [package.json](package.json) 的 `engines`），使用 `npm` 管理依赖并提交 `package-lock.json`。
+要求 Node.js 满足 [package.json](package.json) 的 `engines` 范围（`^22.12.0 || ^24.0.0 || >=26.0.0`），使用 `npm` 管理依赖并提交 `package-lock.json`。
 
 ```bash
 npm ci
@@ -37,7 +37,7 @@ npm run dev
 
 推荐由 roomcrate-server 同源托管 `dist/`：
 
-1. 使用 CI 构建产物，或从 GitHub Release 下载 `roomcrate-web-<version>-dist.tar.gz` 并校验 `.sha256`。
+1. 从 GitHub Release 下载 `roomcrate-web-<version>-dist.tar.gz`，或使用手动触发 Release 工作流得到的 workflow artifact，并校验 `.sha256`。也可以在本地 `npm run build` 后直接部署 `dist/`。
 2. 解压到服务端配置的 `static_dir`，该目录需要包含 `index.html`：
 
    ```bash
@@ -46,7 +46,9 @@ npm run dev
 
 3. 在 roomcrate-server 的配置中设置 `static_dir`，重启后访问服务地址即可。服务端静态托管与 SPA 回退细节见 [roomcrate-server 文档](https://github.com/narrandi/roomcrate-server#静态前端托管)。
 
-默认构建的 API 基础地址为同源 `/api/v1`（`VITE_ROOMCRATE_API_ORIGIN` 留空）。前端与后端不同源时，需要在构建时把 `VITE_ROOMCRATE_API_ORIGIN` 设为后端 `http(s)` origin（不带路径、查询或片段），按环境重新构建，并把前端 origin 加入服务端 `cors_origins`（不支持通配符）。生产环境必须使用 HTTPS，避免管理令牌以明文传输。
+默认构建的 API 基础地址为同源 `/api/v1`（`VITE_ROOMCRATE_API_ORIGIN` 留空）。前端与后端不同源时，需要在构建时把 `VITE_ROOMCRATE_API_ORIGIN` 设为后端 `http(s)` origin（不带路径、查询或片段），按环境重新构建，并把前端 origin 加入服务端 `cors_origins`（不支持通配符）。
+
+roomcrate-server 本身不提供 TLS 终止。当前开发或可信内网/WireGuard 环境可使用 HTTP；凡跨不可信网络或生产部署必须使用 HTTPS，否则管理令牌会以明文传输。HTTPS 应由反向代理或外部入口提供。
 
 ## CI 与发布
 

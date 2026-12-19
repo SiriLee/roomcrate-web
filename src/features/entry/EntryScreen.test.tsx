@@ -487,6 +487,46 @@ describe('EntryScreen invite-code and saved-room entry', () => {
       screen.queryByRole('button', { name: '仅移除本机记录' }),
     ).toBeNull();
   });
+
+  it('always offers a fixed local removal action for each saved room and keeps a failed removal retryable', async () => {
+    const user = userEvent.setup();
+    const first: SavedRoom = {
+      inviteCode: 'K7Q2M9',
+      hostToken: 'first-token',
+    };
+    const second: SavedRoom = {
+      inviteCode: 'ABCD12',
+      hostToken: null,
+    };
+    const { api, storage, getRooms } = setup([first, second]);
+    storage.removeRoom.mockReturnValueOnce(false);
+
+    await user.click(
+      screen.getByRole('button', { name: '移除 K7Q2M9 的本机记录' }),
+    );
+
+    expect(api.getSnapshot).not.toHaveBeenCalled();
+    expect(getRooms()).toEqual([first, second]);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '本机记录移除失败，请检查浏览器存储设置。',
+    );
+    expect(
+      screen.getByRole('button', { name: '移除 K7Q2M9 的本机记录' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: '移除 ABCD12 的本机记录' }),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('button', { name: '移除 K7Q2M9 的本机记录' }),
+    );
+
+    expect(getRooms()).toEqual([second]);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: '移除 K7Q2M9 的本机记录' }),
+    ).toBeNull();
+  });
 });
 
 describe('EntryScreen local sender label and notice', () => {

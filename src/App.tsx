@@ -34,6 +34,14 @@ export function App({ services }: { services: AppServices }): JSX.Element {
     setView({ name: 'entry', notice });
   }
 
+  function dismissEntryNotice() {
+    setView((current) =>
+      current.name === 'entry' && current.notice !== null
+        ? { ...current, notice: null }
+        : current,
+    );
+  }
+
   if (view.name === 'room') {
     return (
       <main>
@@ -57,6 +65,7 @@ export function App({ services }: { services: AppServices }): JSX.Element {
         services={services}
         notice={view.notice}
         onOpenRoom={openRoom}
+        onDismissNotice={dismissEntryNotice}
       />
     </main>
   );

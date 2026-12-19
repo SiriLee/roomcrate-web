@@ -190,4 +190,34 @@ describe('App view wiring', () => {
     expect(screen.getByRole('button', { name: '创建房间' })).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(/未能清理/);
   });
+
+  it('offers a direct retry from the entry list after leave cleanup fails and clears the stale notice after success', async () => {
+    const user = userEvent.setup();
+    const saved: SavedRoom[] = [
+      { inviteCode: 'K7Q2M9', hostToken: 'saved-token' },
+    ];
+    const { services, api, storage, getRooms } = createHarness(saved);
+    api.getSnapshot.mockResolvedValue(snapshot);
+    storage.removeRoom.mockReturnValueOnce(false);
+    render(<App services={services} />);
+
+    await user.click(screen.getByRole('button', { name: '进入 K7Q2M9' }));
+    await screen.findByText('hello room');
+    await user.click(screen.getByRole('button', { name: /离开/ }));
+
+    expect(screen.getByRole('button', { name: '创建房间' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/未能清理/);
+    expect(getRooms()).toEqual(saved);
+    const callsBeforeRemove = api.getSnapshot.mock.calls.length;
+
+    await user.click(
+      screen.getByRole('button', { name: '移除 K7Q2M9 的本机记录' }),
+    );
+
+    expect(getRooms()).toEqual([]);
+    expect(screen.queryByRole('button', { name: '进入 K7Q2M9' })).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(api.getSnapshot).toHaveBeenCalledTimes(callsBeforeRemove);
+    expect(storage.removeRoom).toHaveBeenCalledTimes(2);
+  });
 });
