@@ -9,6 +9,7 @@ RoomCrate 的浏览器端（B/S）界面项目，使用 React、TypeScript 和 V
 - 已完成前端基础设施：工程脚手架与运行时配置、类型化 HTTP API 客户端、领域逻辑、房间状态机/控制器、浏览器平台适配层，以及对应的单元测试。
 - 已实现完整基础交互：入口创建、邀请码与本机列表进入、创建凭证展示/复制/导出与降级提示、本机展示标识、房间条目安全展示、手动刷新、文本发送、顺序多文件上传（拖放与手动重试）、位图预览与受控下载、创建者管理入口（删除条目、关闭房间的二次确认）。
 - 已接入 Chromium Playwright 浏览器端流程测试；测试通过内存假服务模拟 API，不访问真实后端。范围见 [前端设计](docs/frontend-design.md)。
+- 功能层面已经闭环，可直接作为可用的内部工具或开发版本；当前界面为语义化 HTML 与浏览器默认样式，页面视觉设计（CSS 布局、配色、图标、组件库与响应式视觉精修）尚未完成，正式面向普通用户展示前另行推进。
 
 ## 文档
 
@@ -22,6 +23,14 @@ RoomCrate 的浏览器端（B/S）界面项目，使用 React、TypeScript 和 V
 npm ci
 npm run dev
 ```
+
+开发或联调真实房间时，需要先启动 [roomcrate-server](https://github.com/narrandi/roomcrate-server)：
+
+1. 在仓库根目录创建 `.env.local`（已被 `.gitignore` 忽略），把 `VITE_ROOMCRATE_API_ORIGIN` 设为后端 `http(s)` origin（不带路径、查询或片段），例如 `VITE_ROOMCRATE_API_ORIGIN=http://127.0.0.1:<server端口>`；`npm run dev` 会读取该文件并重新构建客户端。
+2. 将浏览器实际访问前端的 origin（例如 `http://localhost:5173`）加入 roomcrate-server 的 `cors_origins`；跨源部署时前端 origin 必须与服务端配置一致，不支持通配符。
+3. 也可以直接执行 `npm run build`，把生成的 `dist/` 交由 roomcrate-server 同源托管（推荐用于生产部署或完整联调）。
+
+默认不设置 `VITE_ROOMCRATE_API_ORIGIN` 时，`npm run dev` 仍可查看界面，但 API 请求会发往 Vite 同源地址，真实创建/进入房间需要按上述方式连接后端。
 
 | 命令 | 说明 |
 | --- | --- |
@@ -53,7 +62,8 @@ roomcrate-server 本身不提供 TLS 终止。当前开发或可信内网/WireGu
 
 ## CI 与发布
 
-- CI 在 `main` 推送和 Pull Request 时运行，覆盖 Node.js 22.12 与 24，执行 lint、typecheck、测试和构建。
+- CI 在 `main` 推送和 Pull Request 时运行，覆盖 Node.js 22.12 与 24，执行 lint、typecheck、Vitest 测试和构建。
+- 当前 GitHub CI 不安装 Chromium、不运行 Playwright E2E；`npm run test:e2e` 是本地或按需执行的 Chromium 流程测试（基于内存假服务，不访问真实后端）。
 - Release 工作流在推送 `v*` 标签时构建并发布 GitHub Release 制品：
   - `roomcrate-web-<version>-dist.tar.gz`：`dist/` 内容，`index.html` 位于归档根目录；
   - `roomcrate-web-<version>-dist.tar.gz.sha256`；
