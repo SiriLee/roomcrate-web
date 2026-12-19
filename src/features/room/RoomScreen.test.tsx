@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import { readRuntimeConfig } from '../../app-config';
+import { buildPreviewUrl, readRuntimeConfig } from '../../app-config';
 import { RoomCrateError } from '../../api/errors';
 import type { RoomApi } from '../../api/room-api';
 import type {
@@ -309,7 +309,9 @@ describe('RoomScreen safe entry rendering', () => {
 describe('RoomScreen text sending integration', () => {
   it('sends raw text with the normalized local label, then clears input and shows the returned entry', async () => {
     const user = userEvent.setup();
-    const { api, storage } = setup(snapshotWith([textEntry('e_old', 1)]));
+    const { api, storage } = setup(
+      snapshotWith([textEntry('e_old', 1, 'old')]),
+    );
     vi.mocked(storage.getSenderLabel).mockReturnValue('  Alice  ');
     const raw = '  line one\n    line two  ';
     const sent = textEntry('e_sent', 2, raw);
@@ -381,5 +383,193 @@ describe('RoomScreen text sending integration', () => {
     expect(screen.getByText('old')).toBeInTheDocument();
     expect(screen.getByRole('list', { name: '房间条目' }).children).toHaveLength(1);
     expect(api.sendText).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('RoomScreen file upload integration', () => {
+  it('uploads selected files sequentially with the normalized local label and commits them after the batch', async () => {
+    const user = userEvent.setup();
+    const { api, storage } = setup(
+      snapshotWith([textEntry('e_old', 1, 'old')]),
+    );
+    vi.mocked(storage.getSenderLabel).mockReturnValue('  Alice  ');
+    const first = fileEntry(
+      'e_upload_one',
+      2,
+      { name: 'one.txt', mime: 'text/plain', previewable: false },
+      'Alice',
+    );
+    const second = fileEntry(
+      'e_upload_two',
+      3,
+      { name: 'two.txt', mime: 'text/plain', previewable: false },
+      'Alice',
+    );
+    api.uploadFile
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce(second);
+    const firstFile = new File(['one'], 'one.txt', { type: 'text/plain' });
+    const secondFile = new File(['two'], 'two.txt', { type: 'text/plain' });
+
+    await user.upload(screen.getByLabelText('选择文件上传'), [
+      firstFile,
+      secondFile,
+    ]);
+
+    expect(await screen.findByText('one.txt')).toBeInTheDocument();
+    expect(await screen.findByText('two.txt')).toBeInTheDocument();
+    expect(api.uploadFile).toHaveBeenNthCalledWith(
+      1,
+      'K7Q2M9',
+      firstFile,
+      'Alice',
+    );
+    expect(api.uploadFile).toHaveBeenNthCalledWith(
+      2,
+      'K7Q2M9',
+      secondFile,
+      'Alice',
+    );
+    expect(api.uploadFile).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('old')).toBeInTheDocument();
+    expect(screen.getByLabelText('选择文件上传')).toBeEnabled();
+  });
+
+  it('keeps the failed file and disables upload controls when the room becomes unavailable', async () => {
+    const user = userEvent.setup();
+    const { api } = setup(snapshotWith([textEntry('e_old', 1, 'old')]));
+    api.uploadFile.mockRejectedValue(apiError('room_not_found', 404));
+    const failedFile = new File(['payload'], 'retained.bin');
+
+    await user.upload(screen.getByLabelText('选择文件上传'), failedFile);
+
+    expect(await screen.findByText('上传失败')).toBeInTheDocument();
+    expect(screen.getByText('retained.bin')).toBeInTheDocument();
+    expect(screen.getByLabelText('选择文件上传')).toBeDisabled();
+    expect(screen.getByRole('button', { name: '重试失败文件' })).toBeDisabled();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '房间不存在或已关闭，请确认邀请码',
+    );
+    expect(api.uploadFile).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('list', { name: '房间条目' }).children).toHaveLength(1);
+  });
+});
+
+describe('RoomScreen bitmap preview and controlled download', () => {
+  it('builds the image preview URL with exactly one code and does not fetch it through RoomApi', () => {
+    const previewable = fileEntry('e_preview', 1, {
+      name: 'photo.png',
+      size: 2048,
+      mime: 'image/png',
+      previewable: true,
+    });
+    const { api, services } = setup(snapshotWith([previewable]));
+
+    const image = screen.getByRole('img', { name: 'photo.png' });
+    const expectedUrl = buildPreviewUrl(
+      services.config,
+      'K7Q2M9',
+      previewable.file.url,
+    );
+    expect(image).toHaveAttribute('src', expectedUrl);
+    expect(new URL(expectedUrl).searchParams.getAll('code')).toEqual(['K7Q2M9']);
+    expect(api.downloadFile).not.toHaveBeenCalled();
+    expect(api.getSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('renders no active content for a previewable-flagged SVG and still shows its metadata', () => {
+    const svg = fileEntry(
+      'e_svg',
+      1,
+      {
+        name: 'vector.svg',
+        mime: 'image/svg+xml',
+        previewable: true,
+      },
+      null,
+    );
+    const { container } = setup(snapshotWith([svg]));
+
+    expect(container.querySelector('img, svg, iframe, object, embed')).toBeNull();
+    expect(screen.getByText('vector.svg')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '下载 vector.svg' })).toBeEnabled();
+  });
+
+  it('downloads through RoomApi with inviteCode then hands the blob to the browser adapter', async () => {
+    const user = userEvent.setup();
+    const entry = fileEntry('e_file', 1, { name: 'report.pdf' });
+    const { api, browser } = setup(snapshotWith([entry]));
+    const blob = new Blob(['file bytes']);
+    api.downloadFile.mockResolvedValue(blob);
+
+    await user.click(screen.getByRole('button', { name: '下载 report.pdf' }));
+
+    expect(api.downloadFile).toHaveBeenCalledWith('K7Q2M9', entry.file);
+    await waitFor(() =>
+      expect(browser.downloadBlob).toHaveBeenCalledWith(blob, 'report.pdf'),
+    );
+    expect(api.downloadFile).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: '下载 report.pdf' })).toBeEnabled();
+  });
+
+  it('keeps the entry and offers manual retry after a network download failure', async () => {
+    const user = userEvent.setup();
+    const entry = fileEntry('e_file', 1, { name: 'report.pdf' });
+    const { api, browser } = setup(snapshotWith([entry]));
+    api.downloadFile.mockRejectedValue(
+      new RoomCrateError({ kind: 'network', message: 'offline' }),
+    );
+
+    await user.click(screen.getByRole('button', { name: '下载 report.pdf' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/网络异常/);
+    expect(screen.getByText('report.pdf')).toBeInTheDocument();
+    expect(browser.downloadBlob).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: '下载 report.pdf' })).toBeEnabled();
+    expect(api.downloadFile).toHaveBeenCalledTimes(1);
+
+    const retryBlob = new Blob(['retried file bytes']);
+    api.downloadFile.mockResolvedValueOnce(retryBlob);
+    await user.click(screen.getByRole('button', { name: '下载 report.pdf' }));
+
+    await waitFor(() =>
+      expect(browser.downloadBlob).toHaveBeenCalledWith(retryBlob, 'report.pdf'),
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(api.downloadFile).toHaveBeenCalledTimes(2);
+  });
+
+  it('removes the file and keeps the parent notice visible when download returns entry_not_found', async () => {
+    const user = userEvent.setup();
+    const entry = fileEntry('e_file', 1, { name: 'report.pdf' });
+    const { api, browser } = setup(snapshotWith([entry]));
+    api.downloadFile.mockRejectedValue(apiError('entry_not_found', 404));
+
+    await user.click(screen.getByRole('button', { name: '下载 report.pdf' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('server-entry_not_found');
+    expect(screen.queryByText('report.pdf')).toBeNull();
+    expect(screen.getByRole('list', { name: '房间条目' }).children).toHaveLength(0);
+    expect(browser.downloadBlob).not.toHaveBeenCalled();
+    expect(api.downloadFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables preview downloads and other room actions when download returns room_not_found', async () => {
+    const user = userEvent.setup();
+    const entry = fileEntry('e_file', 1, { name: 'report.pdf' });
+    const { api, browser } = setup(snapshotWith([entry]));
+    api.downloadFile.mockRejectedValue(apiError('room_not_found', 404));
+
+    await user.click(screen.getByRole('button', { name: '下载 report.pdf' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '房间不存在或已关闭，请确认邀请码',
+    );
+    expect(screen.getByText('report.pdf')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '下载 report.pdf' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '刷新' })).toBeDisabled();
+    expect(screen.getByLabelText('选择文件上传')).toBeDisabled();
+    expect(screen.getByLabelText('文本内容')).toBeDisabled();
+    expect(browser.downloadBlob).not.toHaveBeenCalled();
   });
 });

@@ -556,4 +556,114 @@ describe('useRoomController download and refresh races', () => {
     ]);
     expect(result.current.state.refreshing).toBe(false);
   });
+
+  it('short-circuits all further room requests once room_not_found is terminal', async () => {
+    const api = createFakeApi();
+    const file = fileEntry('e_file', 2);
+    const initial = snapshotWith([textEntry('e_one', 1), file]);
+    api.getSnapshot.mockRejectedValueOnce(apiError('room_not_found', 404));
+    const { result } = renderHook(() =>
+      useRoomController(api, 'K7Q2M9', initial, 'host-token'),
+    );
+
+    await act(async () => {
+      await result.current.refresh();
+    });
+    expect(result.current.state.unavailable).toBe(true);
+    const callsAtTerminal = {
+      getSnapshot: api.getSnapshot.mock.calls.length,
+      sendText: api.sendText.mock.calls.length,
+      uploadFile: api.uploadFile.mock.calls.length,
+      deleteEntry: api.deleteEntry.mock.calls.length,
+      downloadFile: api.downloadFile.mock.calls.length,
+      closeRoom: api.closeRoom.mock.calls.length,
+    };
+    const outcomes: Array<{
+      ok: true;
+      value: unknown;
+    } | {
+      ok: false;
+      error: RoomCrateError;
+    }> = [];
+
+    await act(async () => {
+      await result.current.refresh();
+      outcomes.push(await result.current.sendText('late', null));
+      outcomes.push(
+        await result.current.uploadFile(new File(['x'], 'x.txt'), null),
+      );
+      outcomes.push(await result.current.deleteEntry('e_one'));
+      outcomes.push(await result.current.downloadFile(file));
+      outcomes.push(await result.current.closeRoom());
+      result.current.commitUploadedEntries([file]);
+    });
+
+    for (const outcome of outcomes) {
+      expect(outcome.ok).toBe(false);
+      if (!outcome.ok) {
+        expect(outcome.error.code).toBe('room_not_found');
+      }
+    }
+    expect({
+      getSnapshot: api.getSnapshot.mock.calls.length,
+      sendText: api.sendText.mock.calls.length,
+      uploadFile: api.uploadFile.mock.calls.length,
+      deleteEntry: api.deleteEntry.mock.calls.length,
+      downloadFile: api.downloadFile.mock.calls.length,
+      closeRoom: api.closeRoom.mock.calls.length,
+    }).toEqual(callsAtTerminal);
+    expect(result.current.state.entries.map((entry) => entry.id)).toEqual([
+      'e_one',
+      'e_file',
+    ]);
+    expect(result.current.state.unavailable).toBe(true);
+    expect(result.current.state.refreshing).toBe(false);
+  });
+
+  it('does not accept a late upload success after another request reports room_not_found', async () => {
+    const api = createFakeApi();
+    const pendingUpload = deferred<Entry>();
+    const uploaded = fileEntry('e_late_file', 2);
+    api.uploadFile.mockReturnValueOnce(pendingUpload.promise);
+    api.getSnapshot.mockRejectedValueOnce(apiError('room_not_found', 404));
+    const { result } = renderHook(() =>
+      useRoomController(
+        api,
+        'K7Q2M9',
+        snapshotWith([textEntry('e_one', 1)]),
+        null,
+      ),
+    );
+
+    let uploadPromise!: Promise<
+      { ok: true; value: Entry } | { ok: false; error: RoomCrateError }
+    >;
+    act(() => {
+      uploadPromise = result.current.uploadFile(
+        new File(['late'], 'late.txt'),
+        null,
+      );
+    });
+    await act(async () => {
+      await result.current.refresh();
+    });
+    expect(result.current.state.unavailable).toBe(true);
+
+    const outcome: {
+      result: { ok: true; value: Entry } | { ok: false; error: RoomCrateError } | null;
+    } = { result: null };
+    await act(async () => {
+      pendingUpload.resolve(uploaded);
+      outcome.result = await uploadPromise;
+    });
+
+    expect(outcome.result?.ok).toBe(false);
+    if (outcome.result !== null && !outcome.result.ok) {
+      expect(outcome.result.error.code).toBe('room_not_found');
+    }
+    expect(result.current.state.entries.map((entry) => entry.id)).toEqual([
+      'e_one',
+    ]);
+    expect(result.current.state.unavailable).toBe(true);
+  });
 });

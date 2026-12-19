@@ -5,7 +5,9 @@ import { normalizeSenderLabel } from '../../domain/entries';
 import type { RoomSnapshot } from '../../domain/types';
 import type { AppServices } from '../../services';
 import { EntryList } from './EntryList';
+import { FileUploader } from './FileUploader';
 import { TextComposer } from './TextComposer';
+import { useUploadQueue } from './useUploadQueue';
 import { useRoomController } from './useRoomController';
 
 const ROOM_UNAVAILABLE_MESSAGE = '房间不存在或已关闭，请确认邀请码';
@@ -30,6 +32,14 @@ export function RoomScreen(props: RoomScreenProps) {
   );
   const { state } = controller;
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const uploadQueue = useUploadQueue({
+    uploadOne: (file, senderLabel) =>
+      controller.uploadFile(file, senderLabel),
+    commitEntries: (entries) => controller.commitUploadedEntries(entries),
+    getSenderLabel: () =>
+      normalizeSenderLabel(services.storage.getSenderLabel()),
+  });
 
   async function copyInviteCode() {
     const copied = await services.browser.copyText(inviteCode);
@@ -45,6 +55,7 @@ export function RoomScreen(props: RoomScreenProps) {
     : state.refreshError !== null
       ? errorMessage(state.refreshError)
       : null;
+  const actionsDisabled = state.unavailable || state.closed;
 
   return (
     <section aria-label="房间">
@@ -71,10 +82,29 @@ export function RoomScreen(props: RoomScreenProps) {
 
       {copyStatus !== null && <p role="status">{copyStatus}</p>}
       {roomError !== null && <p role="alert">{roomError}</p>}
+      {actionNotice !== null && !state.unavailable && (
+        <p role="alert">{actionNotice}</p>
+      )}
 
-      <EntryList entries={state.entries} />
+      <EntryList
+        entries={state.entries}
+        inviteCode={inviteCode}
+        config={services.config}
+        canManage={hostToken !== null}
+        disabled={actionsDisabled}
+        onDownload={(entry) => {
+          setActionNotice(null);
+          return controller.downloadFile(entry);
+        }}
+        onNotice={setActionNotice}
+        browser={services.browser}
+      />
+      <FileUploader
+        disabled={actionsDisabled}
+        queue={uploadQueue}
+      />
       <TextComposer
-        disabled={state.unavailable || state.closed}
+        disabled={actionsDisabled}
         onSend={(text) =>
           controller.sendText(
             text,

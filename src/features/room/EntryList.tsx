@@ -1,8 +1,20 @@
-import { formatBytes, formatDateTime } from '../../domain/format';
-import type { Entry } from '../../domain/types';
+import { buildPreviewUrl, type RuntimeConfig } from '../../app-config';
+import { formatDateTime } from '../../domain/format';
+import type { Entry, FileEntry } from '../../domain/types';
+import type { BrowserActions } from '../../platform/browser-actions';
+import { FileCard } from './FileCard';
+import type { OperationResult } from './useRoomController';
 
 export interface EntryListProps {
   entries: Entry[];
+  inviteCode: string;
+  config: RuntimeConfig;
+  canManage: boolean;
+  onDelete?(entry: Entry): void;
+  disabled: boolean;
+  onDownload(entry: FileEntry): Promise<OperationResult<Blob>>;
+  onNotice(message: string): void;
+  browser: BrowserActions;
 }
 
 const WRAP_STYLE = {
@@ -10,27 +22,45 @@ const WRAP_STYLE = {
   overflowWrap: 'anywhere',
 } as const;
 
-export function EntryList({ entries }: EntryListProps) {
+export function EntryList({
+  entries,
+  inviteCode,
+  config,
+  disabled,
+  onDownload,
+  onNotice,
+  browser,
+}: EntryListProps) {
   return (
     <ol aria-label="房间条目">
       {entries.map((entry) => (
         <li key={entry.id}>
-          <div>
-            <time dateTime={entry.createdAt}>
-              {formatDateTime(entry.createdAt)}
-            </time>
-            <span>{entry.sourceIp}</span>
-            {entry.senderLabel !== null && <span>{entry.senderLabel}</span>}
-          </div>
           {entry.kind === 'text' ? (
-            <p style={WRAP_STYLE}>{entry.text}</p>
+            <>
+              <div>
+                <time dateTime={entry.createdAt}>
+                  {formatDateTime(entry.createdAt)}
+                </time>
+                <span>{entry.sourceIp}</span>
+                {entry.senderLabel !== null && (
+                  <span>{entry.senderLabel}</span>
+                )}
+              </div>
+              <p style={WRAP_STYLE}>{entry.text}</p>
+            </>
           ) : (
-            <div>
-              <span style={{ overflowWrap: 'anywhere' }}>
-                {entry.file.name}
-              </span>
-              <span>{formatBytes(entry.file.size)}</span>
-            </div>
+            <FileCard
+              entry={entry}
+              previewUrl={buildPreviewUrl(
+                config,
+                inviteCode,
+                entry.file.url,
+              )}
+              disabled={disabled}
+              onDownload={onDownload}
+              onNotice={onNotice}
+              browser={browser}
+            />
           )}
         </li>
       ))}
