@@ -28,6 +28,7 @@ export interface EntryScreenProps {
   services: Pick<AppServices, 'api' | 'storage' | 'browser'>;
   notice: string | null;
   onOpenRoom(open: OpenedRoom): void;
+  onDismissNotice?(): void;
 }
 
 interface SavedRoomFailure {
@@ -51,6 +52,7 @@ export function EntryScreen({
   services,
   notice,
   onOpenRoom,
+  onDismissNotice,
 }: EntryScreenProps) {
   const { api, storage, browser } = services;
   const [savedRooms, setSavedRooms] = useState<SavedRoom[]>(() =>
@@ -201,8 +203,11 @@ export function EntryScreen({
       return;
     }
     setRemoveError(null);
-    setSavedFailure(null);
+    setSavedFailure((current) =>
+      current?.inviteCode === inviteCode ? null : current,
+    );
     refreshSavedRooms();
+    onDismissNotice?.();
   }
 
   function changeSenderLabel(next: string) {
@@ -241,10 +246,22 @@ export function EntryScreen({
                     >
                       进入 {room.inviteCode}
                     </button>
+                    <button
+                      type="button"
+                      aria-label={`移除 ${room.inviteCode} 的本机记录`}
+                      disabled={entryBlocked}
+                      onClick={() => removeSavedRecord(room.inviteCode)}
+                    >
+                      移除本机记录
+                    </button>
                   </li>
                 ))}
               </ul>
             </section>
+          )}
+
+          {removeError !== null && savedFailure === null && (
+            <p role="alert">{removeError}</p>
           )}
 
           {savedFailure !== null && (
