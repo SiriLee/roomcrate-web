@@ -26,6 +26,8 @@ export function EntryList({
   entries,
   inviteCode,
   config,
+  canManage,
+  onDelete,
   disabled,
   onDownload,
   onNotice,
@@ -61,6 +63,15 @@ export function EntryList({
               onNotice={onNotice}
               browser={browser}
             />
+          )}
+          {canManage && onDelete && (
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => onDelete(entry)}
+            >
+              删除条目
+            </button>
           )}
         </li>
       ))}

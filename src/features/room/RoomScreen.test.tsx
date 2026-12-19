@@ -609,3 +609,241 @@ describe('RoomScreen bitmap preview and controlled download', () => {
     expect(api.getSnapshot).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('RoomScreen creator management and deletion', () => {
+  it('hides all host-only controls from an ordinary member', () => {
+    const { api } = setup(snapshotWith([textEntry('e_one', 1)]));
+
+    expect(screen.queryByRole('button', { name: '管理入口' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '关闭房间' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '删除条目' })).toBeNull();
+    expect(api.deleteEntry).not.toHaveBeenCalled();
+    expect(api.closeRoom).not.toHaveBeenCalled();
+  });
+
+  it('shows management and close controls to the creator and reveals deletes only while management is open', async () => {
+    const user = userEvent.setup();
+    const { api } = setup(
+      snapshotWith([textEntry('e_one', 1), fileEntry('e_file', 2)]),
+      { hostToken: 'host-token' },
+    );
+
+    expect(screen.getByRole('button', { name: '管理入口' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '关闭房间' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '删除条目' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: '管理入口' }));
+    expect(screen.getAllByRole('button', { name: '删除条目' })).toHaveLength(2);
+    expect(screen.getByRole('button', { name: '关闭房间' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '管理入口' }));
+    expect(screen.queryByRole('button', { name: '删除条目' })).toBeNull();
+    expect(screen.getByRole('button', { name: '关闭房间' })).toBeInTheDocument();
+    expect(api.deleteEntry).not.toHaveBeenCalled();
+  });
+
+  it('requires confirmation to delete, supports cancel, and prevents duplicate requests while pending', async () => {
+    const user = userEvent.setup();
+    const { api } = setup(
+      snapshotWith([
+        textEntry('e_delete', 1, 'delete me'),
+        textEntry('e_keep', 2, 'keep me'),
+      ]),
+      { hostToken: 'host-token' },
+    );
+    let resolveDelete!: () => void;
+    const pendingDelete = new Promise<void>((resolve) => {
+      resolveDelete = resolve;
+    });
+    api.deleteEntry.mockReturnValueOnce(pendingDelete);
+    await user.click(screen.getByRole('button', { name: '管理入口' }));
+    const deleteButtons = screen.getAllByRole('button', { name: '删除条目' });
+
+    await user.click(deleteButtons[0]);
+    expect(api.deleteEntry).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole('alertdialog', { name: '确认删除条目' }),
+    ).toHaveTextContent('删除后不可恢复');
+    await user.click(screen.getByRole('button', { name: '取消删除' }));
+    expect(api.deleteEntry).not.toHaveBeenCalled();
+    expect(screen.getByText('delete me')).toBeInTheDocument();
+
+    await user.click(deleteButtons[0]);
+    const confirmButton = screen.getByRole('button', { name: '确认删除' });
+    await user.click(confirmButton);
+    expect(api.deleteEntry).toHaveBeenCalledWith('host-token', 'e_delete');
+    expect(api.deleteEntry).toHaveBeenCalledTimes(1);
+    expect(confirmButton).toBeDisabled();
+    fireEvent.click(confirmButton);
+    expect(api.deleteEntry).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveDelete();
+      await pendingDelete;
+    });
+    await waitFor(() => expect(screen.queryByText('delete me')).toBeNull());
+    expect(screen.getByText('keep me')).toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(api.deleteEntry).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the entry and confirmation on network deletion failure, then retries manually', async () => {
+    const user = userEvent.setup();
+    const { api } = setup(
+      snapshotWith([textEntry('e_delete', 1, 'delete me')]),
+      { hostToken: 'host-token' },
+    );
+    api.deleteEntry
+      .mockRejectedValueOnce(
+        new RoomCrateError({ kind: 'network', message: 'offline' }),
+      )
+      .mockResolvedValueOnce(undefined);
+    await user.click(screen.getByRole('button', { name: '管理入口' }));
+    await user.click(screen.getByRole('button', { name: '删除条目' }));
+    await user.click(screen.getByRole('button', { name: '确认删除' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/网络异常/);
+    expect(screen.getByText('delete me')).toBeInTheDocument();
+    expect(
+      screen.getByRole('alertdialog', { name: '确认删除条目' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '确认删除' })).toBeEnabled();
+    expect(api.deleteEntry).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: '确认删除' }));
+    await waitFor(() => expect(screen.queryByText('delete me')).toBeNull());
+    expect(api.deleteEntry).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('removes an already-missing entry and keeps the missing notice after the item unmounts', async () => {
+    const user = userEvent.setup();
+    const { api } = setup(
+      snapshotWith([textEntry('e_missing', 1, 'delete me')]),
+      { hostToken: 'host-token' },
+    );
+    api.deleteEntry.mockRejectedValue(apiError('entry_not_found', 404));
+    await user.click(screen.getByRole('button', { name: '管理入口' }));
+    await user.click(screen.getByRole('button', { name: '删除条目' }));
+    await user.click(screen.getByRole('button', { name: '确认删除' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'server-entry_not_found',
+    );
+    expect(screen.queryByText('delete me')).toBeNull();
+    expect(screen.getByRole('list', { name: '房间条目' }).children).toHaveLength(0);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('disables all management controls on invalid host token while leaving text and upload usable', async () => {
+    const user = userEvent.setup();
+    const { api } = setup(
+      snapshotWith([textEntry('e_delete', 1, 'delete me')]),
+      { hostToken: 'forged-token' },
+    );
+    api.deleteEntry.mockRejectedValue(apiError('invalid_host_token', 403));
+    api.sendText.mockResolvedValue(textEntry('e_new', 2, 'still works'));
+    await user.click(screen.getByRole('button', { name: '管理入口' }));
+    await user.click(screen.getByRole('button', { name: '删除条目' }));
+    await user.click(screen.getByRole('button', { name: '确认删除' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/管理凭证无效/);
+    expect(screen.queryByRole('button', { name: '管理入口' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '关闭房间' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '删除条目' })).toBeNull();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByText('delete me')).toBeInTheDocument();
+    expect(screen.getByLabelText('文本内容')).toBeEnabled();
+    expect(screen.getByLabelText('选择文件上传')).toBeEnabled();
+
+    fireEvent.change(screen.getByLabelText('文本内容'), {
+      target: { value: 'still works' },
+    });
+    await user.click(screen.getByRole('button', { name: '发送' }));
+    expect(await screen.findByText('still works')).toBeInTheDocument();
+    expect(api.sendText).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('RoomScreen creator close-room flow', () => {
+  it('requires confirmation, allows cancel, and calls onClosed exactly once only after closeRoom succeeds', async () => {
+    const user = userEvent.setup();
+    const { api, onClosed } = setup(
+      snapshotWith([textEntry('e_one', 1, 'still here')]),
+      { hostToken: 'host-token' },
+    );
+    api.closeRoom.mockResolvedValue(undefined);
+
+    await user.click(screen.getByRole('button', { name: '关闭房间' }));
+    expect(api.closeRoom).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole('alertdialog', { name: '确认关闭房间' }),
+    ).toHaveTextContent('关闭后房间和全部内容立即销毁，不可恢复');
+    await user.click(screen.getByRole('button', { name: '取消关闭' }));
+    expect(api.closeRoom).not.toHaveBeenCalled();
+    expect(onClosed).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: '关闭房间' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '关闭房间' }));
+    await user.click(screen.getByRole('button', { name: '确认关闭房间' }));
+
+    await waitFor(() => expect(onClosed).toHaveBeenCalledTimes(1));
+    expect(api.closeRoom).toHaveBeenCalledWith('host-token');
+    expect(api.closeRoom).toHaveBeenCalledTimes(1);
+    expect(onClosed).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: '管理入口' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '关闭房间' })).toBeNull();
+    expect(screen.getByLabelText('文本内容')).toBeDisabled();
+  });
+
+  it('keeps the room open on network close failure and calls onClosed on manual retry success', async () => {
+    const user = userEvent.setup();
+    const { api, onClosed } = setup(
+      snapshotWith([textEntry('e_one', 1, 'still here')]),
+      { hostToken: 'host-token' },
+    );
+    api.closeRoom
+      .mockRejectedValueOnce(
+        new RoomCrateError({ kind: 'network', message: 'offline' }),
+      )
+      .mockResolvedValueOnce(undefined);
+
+    await user.click(screen.getByRole('button', { name: '关闭房间' }));
+    await user.click(screen.getByRole('button', { name: '确认关闭房间' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/网络异常/);
+    expect(onClosed).not.toHaveBeenCalled();
+    expect(screen.getByText('still here')).toBeInTheDocument();
+    expect(
+      screen.getByRole('alertdialog', { name: '确认关闭房间' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '确认关闭房间' })).toBeEnabled();
+
+    await user.click(screen.getByRole('button', { name: '确认关闭房间' }));
+    await waitFor(() => expect(onClosed).toHaveBeenCalledTimes(1));
+    expect(api.closeRoom).toHaveBeenCalledTimes(2);
+  });
+
+  it('disables management only for invalid host token on close and never calls onClosed', async () => {
+    const user = userEvent.setup();
+    const { api, onClosed } = setup(
+      snapshotWith([textEntry('e_one', 1, 'still here')]),
+      { hostToken: 'forged-token' },
+    );
+    api.closeRoom.mockRejectedValue(apiError('invalid_host_token', 403));
+
+    await user.click(screen.getByRole('button', { name: '关闭房间' }));
+    await user.click(screen.getByRole('button', { name: '确认关闭房间' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/管理凭证无效/);
+    expect(onClosed).not.toHaveBeenCalled();
+    expect(screen.getByText('still here')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '管理入口' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '关闭房间' })).toBeNull();
+    expect(screen.getByLabelText('文本内容')).toBeEnabled();
+    expect(screen.getByLabelText('选择文件上传')).toBeEnabled();
+    expect(api.closeRoom).toHaveBeenCalledTimes(1);
+  });
+});
