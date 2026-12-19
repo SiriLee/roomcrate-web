@@ -631,11 +631,8 @@ export class FakeRoomBackend {
       await this.respondError(route, 400, 'invalid_request', 'multipart 格式错误');
       return;
     }
-    if (
-      (parsed.files?.length ?? 0) !== 1 ||
-      !parsed.files?.[0].filename ||
-      (parsed.senderLabelCount ?? 0) > 1
-    ) {
+    const files = parsed.files ?? [];
+    if (files.length !== 1 || (parsed.senderLabelCount ?? 0) > 1) {
       await this.respondError(
         route,
         400,
@@ -645,8 +642,18 @@ export class FakeRoomBackend {
       return;
     }
 
-    const file = parsed.files[0];
-    const name = sanitizeFileName(file.filename);
+    const file = files[0];
+    const filename = file.filename;
+    if (filename === null || filename === '') {
+      await this.respondError(
+        route,
+        400,
+        'invalid_request',
+        '必须且只能包含一个非空文件',
+      );
+      return;
+    }
+    const name = sanitizeFileName(filename);
     const startedAt = Date.now();
     this.activeUploads += 1;
     this.maxConcurrentUploads = Math.max(

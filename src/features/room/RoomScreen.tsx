@@ -74,6 +74,9 @@ export function RoomScreen(props: RoomScreenProps) {
     if (deletingRef.current) {
       return;
     }
+    if (pendingDelete !== null) {
+      setActionNotice(null);
+    }
     setPendingDelete(null);
     setManagementOpen((open) => !open);
   }

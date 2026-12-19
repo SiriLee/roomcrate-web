@@ -717,6 +717,28 @@ describe('RoomScreen creator management and deletion', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('clears a pending delete failure when management is closed while keeping close-room access', async () => {
+    const user = userEvent.setup();
+    const { api } = setup(
+      snapshotWith([textEntry('e_delete', 1, 'delete me')]),
+      { hostToken: 'host-token' },
+    );
+    api.deleteEntry.mockRejectedValue(
+      new RoomCrateError({ kind: 'network', message: 'offline' }),
+    );
+    await user.click(screen.getByRole('button', { name: '管理入口' }));
+    await user.click(screen.getByRole('button', { name: '删除条目' }));
+    await user.click(screen.getByRole('button', { name: '确认删除' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/网络异常/);
+
+    await user.click(screen.getByRole('button', { name: '管理入口' }));
+
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByRole('button', { name: '关闭房间' })).toBeInTheDocument();
+    expect(screen.getByText('delete me')).toBeInTheDocument();
+  });
+
   it('removes an already-missing entry and keeps the missing notice after the item unmounts', async () => {
     const user = userEvent.setup();
     const { api } = setup(
