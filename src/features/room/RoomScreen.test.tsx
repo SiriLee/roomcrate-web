@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -303,5 +303,83 @@ describe('RoomScreen safe entry rendering', () => {
     expect(times).toHaveLength(2);
     expect([...times].every((time) => time.getAttribute('dateTime') !== null)).toBe(true);
     expect([...times].every((time) => (time.textContent ?? '').length > 0)).toBe(true);
+  });
+});
+
+describe('RoomScreen text sending integration', () => {
+  it('sends raw text with the normalized local label, then clears input and shows the returned entry', async () => {
+    const user = userEvent.setup();
+    const { api, storage } = setup(snapshotWith([textEntry('e_old', 1)]));
+    vi.mocked(storage.getSenderLabel).mockReturnValue('  Alice  ');
+    const raw = '  line one\n    line two  ';
+    const sent = textEntry('e_sent', 2, raw);
+    api.sendText.mockResolvedValue(sent);
+    const textarea = screen.getByLabelText('文本内容');
+
+    fireEvent.change(textarea, { target: { value: raw } });
+    await user.click(screen.getByRole('button', { name: '发送' }));
+
+    expect(api.sendText).toHaveBeenCalledWith('K7Q2M9', raw, 'Alice');
+    await waitFor(() => expect(textarea).toHaveValue(''));
+    expect(
+      screen.getByText((_, element) => {
+        return element?.tagName === 'P' && element.textContent === raw;
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps input and shows no optimistic entry on 413/429/507 failures, then succeeds on manual retry', async () => {
+    const user = userEvent.setup();
+    const { api } = setup(snapshotWith([textEntry('e_old', 1)]));
+    const errors = [
+      apiError('content_too_large', 413),
+      apiError('rate_limited', 429, 7),
+      apiError('storage_exceeded', 507),
+    ];
+    api.sendText
+      .mockRejectedValueOnce(errors[0])
+      .mockRejectedValueOnce(errors[1])
+      .mockRejectedValueOnce(errors[2])
+      .mockResolvedValueOnce(textEntry('e_sent', 2, 'eventual success'));
+    const textarea = screen.getByLabelText('文本内容');
+    const sendButton = screen.getByRole('button', { name: '发送' });
+    fireEvent.change(textarea, { target: { value: 'eventual success' } });
+
+    for (const error of errors) {
+      await user.click(sendButton);
+      expect(await screen.findByRole('alert')).toHaveTextContent(error.message);
+      expect(textarea).toHaveValue('eventual success');
+      expect(screen.getByRole('list', { name: '房间条目' }).children).toHaveLength(1);
+    }
+    expect(api.sendText).toHaveBeenCalledTimes(3);
+    expect(screen.getByRole('list', { name: '房间条目' }).children).toHaveLength(1);
+
+    await user.click(sendButton);
+
+    expect(await screen.findByText('eventual success')).toBeInTheDocument();
+    expect(api.sendText).toHaveBeenCalledTimes(4);
+    expect(textarea).toHaveValue('');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('disables the composer and keeps failed text when sending returns room_not_found', async () => {
+    const user = userEvent.setup();
+    const { api } = setup(snapshotWith([textEntry('e_old', 1, 'old')]));
+    api.sendText.mockRejectedValue(apiError('room_not_found', 404));
+    const textarea = screen.getByLabelText('文本内容');
+    const sendButton = screen.getByRole('button', { name: '发送' });
+    fireEvent.change(textarea, { target: { value: 'keep after close' } });
+
+    await user.click(sendButton);
+
+    const alerts = await screen.findAllByRole('alert');
+    expect(alerts.some((element) => element.textContent === '房间不存在或已关闭，请确认邀请码')).toBe(true);
+    expect(textarea).toHaveValue('keep after close');
+    expect(textarea).toBeDisabled();
+    expect(sendButton).toBeDisabled();
+    expect(screen.getByText('old')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: '房间条目' }).children).toHaveLength(1);
+    expect(api.sendText).toHaveBeenCalledTimes(1);
   });
 });

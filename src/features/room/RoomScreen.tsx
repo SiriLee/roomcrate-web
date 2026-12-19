@@ -1,9 +1,11 @@
 import { useState } from 'react';
 
 import { errorMessage } from '../../api/errors';
+import { normalizeSenderLabel } from '../../domain/entries';
 import type { RoomSnapshot } from '../../domain/types';
 import type { AppServices } from '../../services';
 import { EntryList } from './EntryList';
+import { TextComposer } from './TextComposer';
 import { useRoomController } from './useRoomController';
 
 const ROOM_UNAVAILABLE_MESSAGE = '房间不存在或已关闭，请确认邀请码';
@@ -71,6 +73,15 @@ export function RoomScreen(props: RoomScreenProps) {
       {roomError !== null && <p role="alert">{roomError}</p>}
 
       <EntryList entries={state.entries} />
+      <TextComposer
+        disabled={state.unavailable || state.closed}
+        onSend={(text) =>
+          controller.sendText(
+            text,
+            normalizeSenderLabel(services.storage.getSenderLabel()),
+          )
+        }
+      />
     </section>
   );
 }
