@@ -1,3 +1,4 @@
+import { isContractFileUrl } from '../app-config';
 import type {
   CreatedRoom,
   Entry,
@@ -71,12 +72,16 @@ function parseRoomTimes(value: unknown): RoomTimes {
 
 function parseFileInfo(value: unknown): FileInfo {
   const record = recordAt(value, 'file');
+  const url = stringAt(record, 'url');
+  if (!isContractFileUrl(url)) {
+    throw new Error('file.url must be a contract-relative file path');
+  }
   return {
     name: stringAt(record, 'name'),
     size: integerAt(record, 'size', 0),
     mime: stringAt(record, 'mime'),
     previewable: booleanAt(record, 'previewable'),
-    url: stringAt(record, 'url'),
+    url,
   };
 }
 

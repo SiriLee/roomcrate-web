@@ -61,11 +61,15 @@ export function buildApiUrl(config: RuntimeConfig, path: string): string {
   return `${config.apiBaseUrl}${path}`;
 }
 
+export function isContractFileUrl(filePath: string): boolean {
+  return FILE_PATH_PATTERN.test(filePath);
+}
+
 export function resolveFileUrl(
   config: RuntimeConfig,
   filePath: string,
 ): string {
-  if (!FILE_PATH_PATTERN.test(filePath)) {
+  if (!isContractFileUrl(filePath)) {
     throw new Error('File URL must be a contract-relative /api/v1/files path');
   }
 

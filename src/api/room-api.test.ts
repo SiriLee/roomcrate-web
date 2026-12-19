@@ -241,6 +241,27 @@ describe('RoomApi snapshot and text', () => {
     expect(error.status).toBe(200);
   });
 
+  it.each([
+    'https://evil.example/file',
+    '/api/v1/rooms',
+    '/api/v1/files/../x',
+  ])('rejects a snapshot file URL %s as invalid_response', async (badUrl) => {
+    const malformedSnapshot = {
+      room: {
+        created_at: '2026-12-18T03:00:00Z',
+        expires_at: '2026-12-19T03:00:00Z',
+      },
+      entries: [{ ...fileDto, file: { ...fileDto.file, url: badUrl } }],
+    };
+    const { api, calls } = setup(() => jsonResponse(malformedSnapshot, 200));
+
+    const error = await captureError(() => api.getSnapshot('K7Q2M9'));
+
+    expect(calls).toHaveLength(1);
+    expect(error.kind).toBe('invalid_response');
+    expect(error.status).toBe(200);
+  });
+
   it('sends raw text and a null label as JSON with only room auth', async () => {
     const { api, calls } = setup(() =>
       jsonResponse({ entry: textDto }, 201),
@@ -345,6 +366,23 @@ describe('RoomApi uploadFile', () => {
     const malformedEntry = {
       ...fileDto,
       file: { ...fileDto.file, previewable: 'yes' },
+    };
+    const { api } = setup(() =>
+      jsonResponse({ entry: malformedEntry }, 201),
+    );
+
+    const error = await captureError(() =>
+      api.uploadFile('K7Q2M9', new File(['x'], 'x.txt'), null),
+    );
+
+    expect(error.kind).toBe('invalid_response');
+    expect(error.status).toBe(201);
+  });
+
+  it('rejects an invalid file URL in a successful upload response', async () => {
+    const malformedEntry = {
+      ...fileDto,
+      file: { ...fileDto.file, url: 'https://evil.example/file' },
     };
     const { api } = setup(() =>
       jsonResponse({ entry: malformedEntry }, 201),
