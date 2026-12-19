@@ -32,6 +32,7 @@ export function RoomScreen(props: RoomScreenProps) {
   );
   const { state } = controller;
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
   const uploadQueue = useUploadQueue({
     uploadOne: (file, senderLabel) =>
       controller.uploadFile(file, senderLabel),
@@ -54,6 +55,7 @@ export function RoomScreen(props: RoomScreenProps) {
     : state.refreshError !== null
       ? errorMessage(state.refreshError)
       : null;
+  const actionsDisabled = state.unavailable || state.closed;
 
   return (
     <section aria-label="房间">
@@ -80,14 +82,26 @@ export function RoomScreen(props: RoomScreenProps) {
 
       {copyStatus !== null && <p role="status">{copyStatus}</p>}
       {roomError !== null && <p role="alert">{roomError}</p>}
+      {actionNotice !== null && !state.unavailable && (
+        <p role="alert">{actionNotice}</p>
+      )}
 
-      <EntryList entries={state.entries} />
+      <EntryList
+        entries={state.entries}
+        inviteCode={inviteCode}
+        config={services.config}
+        canManage={hostToken !== null}
+        disabled={actionsDisabled}
+        onDownload={(entry) => controller.downloadFile(entry)}
+        onNotice={setActionNotice}
+        browser={services.browser}
+      />
       <FileUploader
-        disabled={state.unavailable || state.closed}
+        disabled={actionsDisabled}
         queue={uploadQueue}
       />
       <TextComposer
-        disabled={state.unavailable || state.closed}
+        disabled={actionsDisabled}
         onSend={(text) =>
           controller.sendText(
             text,

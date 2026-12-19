@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import { readRuntimeConfig } from '../../app-config';
+import { buildPreviewUrl, readRuntimeConfig } from '../../app-config';
 import { RoomCrateError } from '../../api/errors';
 import type { RoomApi } from '../../api/room-api';
 import type {
@@ -452,5 +452,114 @@ describe('RoomScreen file upload integration', () => {
     );
     expect(api.uploadFile).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('list', { name: '房间条目' }).children).toHaveLength(1);
+  });
+});
+
+describe('RoomScreen bitmap preview and controlled download', () => {
+  it('builds the image preview URL with exactly one code and does not fetch it through RoomApi', () => {
+    const previewable = fileEntry('e_preview', 1, {
+      name: 'photo.png',
+      size: 2048,
+      mime: 'image/png',
+      previewable: true,
+    });
+    const { api, services } = setup(snapshotWith([previewable]));
+
+    const image = screen.getByRole('img', { name: 'photo.png' });
+    const expectedUrl = buildPreviewUrl(
+      services.config,
+      'K7Q2M9',
+      previewable.file.url,
+    );
+    expect(image).toHaveAttribute('src', expectedUrl);
+    expect(new URL(expectedUrl).searchParams.getAll('code')).toEqual(['K7Q2M9']);
+    expect(api.downloadFile).not.toHaveBeenCalled();
+    expect(api.getSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('renders no active content for a previewable-flagged SVG and still shows its metadata', () => {
+    const svg = fileEntry(
+      'e_svg',
+      1,
+      {
+        name: 'vector.svg',
+        mime: 'image/svg+xml',
+        previewable: true,
+      },
+      null,
+    );
+    const { container } = setup(snapshotWith([svg]));
+
+    expect(container.querySelector('img, svg, iframe, object, embed')).toBeNull();
+    expect(screen.getByText('vector.svg')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '下载 vector.svg' })).toBeEnabled();
+  });
+
+  it('downloads through RoomApi with inviteCode then hands the blob to the browser adapter', async () => {
+    const user = userEvent.setup();
+    const entry = fileEntry('e_file', 1, { name: 'report.pdf' });
+    const { api, browser } = setup(snapshotWith([entry]));
+    const blob = new Blob(['file bytes']);
+    api.downloadFile.mockResolvedValue(blob);
+
+    await user.click(screen.getByRole('button', { name: '下载 report.pdf' }));
+
+    expect(api.downloadFile).toHaveBeenCalledWith('K7Q2M9', entry.file);
+    await waitFor(() =>
+      expect(browser.downloadBlob).toHaveBeenCalledWith(blob, 'report.pdf'),
+    );
+    expect(api.downloadFile).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: '下载 report.pdf' })).toBeEnabled();
+  });
+
+  it('keeps the entry and offers manual retry after a network download failure', async () => {
+    const user = userEvent.setup();
+    const entry = fileEntry('e_file', 1, { name: 'report.pdf' });
+    const { api, browser } = setup(snapshotWith([entry]));
+    api.downloadFile.mockRejectedValue(
+      new RoomCrateError({ kind: 'network', message: 'offline' }),
+    );
+
+    await user.click(screen.getByRole('button', { name: '下载 report.pdf' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/网络异常/);
+    expect(screen.getByText('report.pdf')).toBeInTheDocument();
+    expect(browser.downloadBlob).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: '下载 report.pdf' })).toBeEnabled();
+    expect(api.downloadFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes the file and keeps the parent notice visible when download returns entry_not_found', async () => {
+    const user = userEvent.setup();
+    const entry = fileEntry('e_file', 1, { name: 'report.pdf' });
+    const { api, browser } = setup(snapshotWith([entry]));
+    api.downloadFile.mockRejectedValue(apiError('entry_not_found', 404));
+
+    await user.click(screen.getByRole('button', { name: '下载 report.pdf' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('server-entry_not_found');
+    expect(screen.queryByText('report.pdf')).toBeNull();
+    expect(screen.getByRole('list', { name: '房间条目' }).children).toHaveLength(0);
+    expect(browser.downloadBlob).not.toHaveBeenCalled();
+    expect(api.downloadFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables preview downloads and other room actions when download returns room_not_found', async () => {
+    const user = userEvent.setup();
+    const entry = fileEntry('e_file', 1, { name: 'report.pdf' });
+    const { api, browser } = setup(snapshotWith([entry]));
+    api.downloadFile.mockRejectedValue(apiError('room_not_found', 404));
+
+    await user.click(screen.getByRole('button', { name: '下载 report.pdf' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '房间不存在或已关闭，请确认邀请码',
+    );
+    expect(screen.getByText('report.pdf')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '下载 report.pdf' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '刷新' })).toBeDisabled();
+    expect(screen.getByLabelText('选择文件上传')).toBeDisabled();
+    expect(screen.getByLabelText('文本内容')).toBeDisabled();
+    expect(browser.downloadBlob).not.toHaveBeenCalled();
   });
 });
