@@ -67,6 +67,15 @@ function roomClosedError(): RoomCrateError {
   });
 }
 
+function roomUnavailableError(): RoomCrateError {
+  return new RoomCrateError({
+    kind: 'api',
+    status: null,
+    code: 'room_not_found',
+    message: '房间不存在或已关闭',
+  });
+}
+
 function failure<T>(error: RoomCrateError): OperationResult<T> {
   return { ok: false, error };
 }
@@ -83,11 +92,22 @@ export function useRoomController(
     initialRoomState,
   );
   const closedRef = useRef(false);
+  const unavailableRef = useRef(false);
   const refreshInFlightRef = useRef(false);
   const replayLogRef = useRef<LocalMutation[] | null>(null);
 
-  function recordMutation(mutation: LocalMutation): void {
+  function terminalError(): RoomCrateError | null {
     if (closedRef.current) {
+      return roomClosedError();
+    }
+    if (unavailableRef.current) {
+      return roomUnavailableError();
+    }
+    return null;
+  }
+
+  function recordMutation(mutation: LocalMutation): void {
+    if (closedRef.current || unavailableRef.current) {
       return;
     }
     replayLogRef.current?.push(mutation);
@@ -106,13 +126,14 @@ export function useRoomController(
       dispatch({ type: 'host-invalid' });
     }
     if (isRoomUnavailable(normalized)) {
+      unavailableRef.current = true;
       dispatch({ type: 'room-unavailable', error: normalized });
     }
     return normalized;
   }
 
   async function refresh(): Promise<void> {
-    if (closedRef.current || refreshInFlightRef.current) {
+    if (terminalError() !== null || refreshInFlightRef.current) {
       return;
     }
     refreshInFlightRef.current = true;
@@ -120,7 +141,7 @@ export function useRoomController(
     dispatch({ type: 'refresh-started' });
     try {
       const snapshot = await api.getSnapshot(inviteCode);
-      if (closedRef.current) {
+      if (closedRef.current || unavailableRef.current) {
         return;
       }
       dispatch({
@@ -130,9 +151,13 @@ export function useRoomController(
       });
     } catch (error) {
       if (!closedRef.current) {
+        const normalized = asRoomCrateError(error);
+        if (isRoomUnavailable(normalized)) {
+          unavailableRef.current = true;
+        }
         dispatch({
           type: 'refresh-failed',
-          error: asRoomCrateError(error),
+          error: normalized,
         });
       }
     } finally {
@@ -145,13 +170,15 @@ export function useRoomController(
     text: string,
     senderLabel: string | null,
   ): Promise<OperationResult<Entry>> {
-    if (closedRef.current) {
-      return failure(roomClosedError());
+    const terminal = terminalError();
+    if (terminal !== null) {
+      return failure(terminal);
     }
     try {
       const entry = await api.sendText(inviteCode, text, senderLabel);
-      if (closedRef.current) {
-        return failure(roomClosedError());
+      const afterRequest = terminalError();
+      if (afterRequest !== null) {
+        return failure(afterRequest);
       }
       recordMutation({ kind: 'upsert-entry', entry });
       return { ok: true, value: entry };
@@ -164,13 +191,15 @@ export function useRoomController(
     file: File,
     senderLabel: string | null,
   ): Promise<OperationResult<Entry>> {
-    if (closedRef.current) {
-      return failure(roomClosedError());
+    const terminal = terminalError();
+    if (terminal !== null) {
+      return failure(terminal);
     }
     try {
       const entry = await api.uploadFile(inviteCode, file, senderLabel);
-      if (closedRef.current) {
-        return failure(roomClosedError());
+      const afterRequest = terminalError();
+      if (afterRequest !== null) {
+        return failure(afterRequest);
       }
       return { ok: true, value: entry };
     } catch (error) {
@@ -185,22 +214,28 @@ export function useRoomController(
   }
 
   async function deleteEntry(entryId: string): Promise<OperationResult> {
-    if (closedRef.current) {
-      return failure(roomClosedError());
+    const terminal = terminalError();
+    if (terminal !== null) {
+      return failure(terminal);
     }
     if (hostToken === null) {
       return failure(invalidHostTokenError());
     }
     try {
       await api.deleteEntry(hostToken, entryId);
-      if (closedRef.current) {
-        return failure(roomClosedError());
+      const afterRequest = terminalError();
+      if (afterRequest !== null) {
+        return failure(afterRequest);
       }
       recordMutation({ kind: 'remove-entry', entryId });
       return { ok: true, value: undefined };
     } catch (error) {
       const normalized = handleError(error, true);
-      if (!closedRef.current && normalized.code === 'entry_not_found') {
+      if (
+        !closedRef.current &&
+        !unavailableRef.current &&
+        normalized.code === 'entry_not_found'
+      ) {
         recordMutation({ kind: 'remove-entry', entryId });
       }
       return failure(normalized);
@@ -210,18 +245,24 @@ export function useRoomController(
   async function downloadFile(
     entry: FileEntry,
   ): Promise<OperationResult<Blob>> {
-    if (closedRef.current) {
-      return failure(roomClosedError());
+    const terminal = terminalError();
+    if (terminal !== null) {
+      return failure(terminal);
     }
     try {
       const blob = await api.downloadFile(inviteCode, entry.file);
-      if (closedRef.current) {
-        return failure(roomClosedError());
+      const afterRequest = terminalError();
+      if (afterRequest !== null) {
+        return failure(afterRequest);
       }
       return { ok: true, value: blob };
     } catch (error) {
       const normalized = handleError(error, false);
-      if (!closedRef.current && normalized.code === 'entry_not_found') {
+      if (
+        !closedRef.current &&
+        !unavailableRef.current &&
+        normalized.code === 'entry_not_found'
+      ) {
         recordMutation({ kind: 'remove-entry', entryId: entry.id });
       }
       return failure(normalized);
@@ -229,8 +270,9 @@ export function useRoomController(
   }
 
   async function closeRoom(): Promise<OperationResult> {
-    if (closedRef.current) {
-      return failure(roomClosedError());
+    const terminal = terminalError();
+    if (terminal !== null) {
+      return failure(terminal);
     }
     if (hostToken === null) {
       return failure(invalidHostTokenError());
