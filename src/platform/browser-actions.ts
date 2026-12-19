@@ -17,11 +17,14 @@ export function createBrowserActions(env: BrowserEnv = {}): BrowserActions {
 
   return {
     async copyText(text: string) {
-      const clipboard = navigatorRef?.clipboard;
-      if (clipboard === undefined || typeof clipboard.writeText !== 'function') {
-        return false;
-      }
       try {
+        const clipboard = navigatorRef?.clipboard;
+        if (
+          clipboard === undefined ||
+          typeof clipboard.writeText !== 'function'
+        ) {
+          return false;
+        }
         await clipboard.writeText(text);
         return true;
       } catch {
@@ -37,19 +40,32 @@ export function createBrowserActions(env: BrowserEnv = {}): BrowserActions {
         return;
       }
 
-      const anchor = documentRef.createElement('a');
-      anchor.href = objectUrl;
-      anchor.download = fileName;
-      documentRef.body?.appendChild(anchor);
+      let anchor: HTMLAnchorElement;
+      try {
+        anchor = documentRef.createElement('a');
+        anchor.href = objectUrl;
+        anchor.download = fileName;
+        documentRef.body?.appendChild(anchor);
+      } catch {
+        urlApi.revokeObjectURL(objectUrl);
+        return;
+      }
       try {
         anchor.click();
+      } catch {
+        // A blocked click must not surface as an uncaught UI error.
       } finally {
         anchor.remove();
         const schedule =
           env.setTimeout ??
           ((callback: () => void, timeout?: number) =>
             globalThis.setTimeout(callback, timeout));
-        schedule(() => urlApi.revokeObjectURL(objectUrl), 0);
+        const revoke = () => urlApi.revokeObjectURL(objectUrl);
+        try {
+          schedule(revoke, 0);
+        } catch {
+          revoke();
+        }
       }
     },
   };

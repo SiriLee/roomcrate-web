@@ -60,11 +60,14 @@ function readRooms(storage: Storage): SavedRoom[] | null {
   }
 
   const rooms: SavedRoom[] = [];
+  const seenInviteCodes = new Set<string>();
   for (const value of parsed) {
     const room = parseSavedRoom(value);
-    if (room !== null) {
-      rooms.push(room);
+    if (room === null || seenInviteCodes.has(room.inviteCode)) {
+      continue;
     }
+    seenInviteCodes.add(room.inviteCode);
+    rooms.push(room);
   }
   return rooms;
 }
@@ -108,6 +111,9 @@ export function createLocalRoomStorage(storage?: Storage | null): RoomStorage {
     },
 
     saveRoom(room: SavedRoom) {
+      if (room.hostToken !== null && typeof room.hostToken !== 'string') {
+        return false;
+      }
       const normalized = normalizeInviteCode(room.inviteCode);
       if (normalized === null) {
         return false;

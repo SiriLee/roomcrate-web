@@ -162,6 +162,41 @@ describe('RoomScreen manual refresh', () => {
     expect(api.getSnapshot).not.toHaveBeenCalled();
   });
 
+  it('keeps the latest invite-copy result when earlier clipboard attempts resolve out of order', async () => {
+    const user = userEvent.setup();
+    const { browser } = setup(snapshotWith([textEntry('e_one', 1)]));
+    let resolveFirst!: (copied: boolean) => void;
+    let resolveSecond!: (copied: boolean) => void;
+    browser.copyText
+      .mockReset()
+      .mockReturnValueOnce(
+        new Promise<boolean>((resolve) => {
+          resolveFirst = resolve;
+        }),
+      )
+      .mockReturnValueOnce(
+        new Promise<boolean>((resolve) => {
+          resolveSecond = resolve;
+        }),
+      );
+
+    const copyButton = screen.getByRole('button', { name: '复制邀请码' });
+    await user.click(copyButton);
+    await user.click(copyButton);
+    await act(async () => {
+      resolveSecond(true);
+      await Promise.resolve();
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('已复制邀请码');
+
+    await act(async () => {
+      resolveFirst(false);
+      await Promise.resolve();
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('已复制邀请码');
+    expect(screen.getByRole('status')).not.toHaveTextContent('手动选择');
+  });
+
   it('replaces the list with the server snapshot on a single manual refresh', async () => {
     const user = userEvent.setup();
     let resolve!: (value: RoomSnapshot) => void;

@@ -27,6 +27,17 @@ describe('BrowserActions.copyText', () => {
     await expect(missing.copyText('token')).resolves.toBe(false);
     await expect(rejecting.copyText('token')).resolves.toBe(false);
   });
+
+  it('returns false when reading navigator.clipboard throws', async () => {
+    const navigator = Object.defineProperty({}, 'clipboard', {
+      get() {
+        throw new Error('clipboard access blocked');
+      },
+    }) as unknown as Navigator;
+    const actions = createBrowserActions({ navigator });
+
+    await expect(actions.copyText('token')).resolves.toBe(false);
+  });
 });
 
 describe('BrowserActions.downloadBlob', () => {
@@ -74,6 +85,98 @@ describe('BrowserActions.downloadBlob', () => {
 
       expect(revokeObjectURL).toHaveBeenCalledTimes(1);
       expect(revokeObjectURL).toHaveBeenCalledWith('blob:roomcrate-download');
+    } finally {
+      click.mockRestore();
+    }
+  });
+
+  it('revokes the object URL without throwing when the download link cannot be created', () => {
+    const createObjectURL = vi.fn(() => 'blob:create-failed');
+    const revokeObjectURL = vi.fn();
+    const documentRef = {
+      createElement: vi.fn(() => {
+        throw new Error('element creation blocked');
+      }),
+    } as unknown as Document;
+    const actions = createBrowserActions({
+      navigator: {} as Navigator,
+      document: documentRef,
+      urlApi: {
+        createObjectURL,
+        revokeObjectURL,
+      } as unknown as typeof URL,
+    });
+
+    expect(() => actions.downloadBlob(new Blob(['x']), 'x.txt')).not.toThrow();
+
+    expect(revokeObjectURL).toHaveBeenCalledTimes(1);
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:create-failed');
+  });
+
+  it('revokes the object URL without throwing when attaching the download link fails', () => {
+    const createObjectURL = vi.fn(() => 'blob:attach-failed');
+    const revokeObjectURL = vi.fn();
+    const anchor = {
+      href: '',
+      download: '',
+      click: vi.fn(),
+      remove: vi.fn(),
+    } as unknown as HTMLAnchorElement;
+    const documentRef = {
+      createElement: vi.fn(() => anchor),
+      body: {
+        appendChild: vi.fn(() => {
+          throw new Error('body unavailable');
+        }),
+      },
+    } as unknown as Document;
+    const actions = createBrowserActions({
+      navigator: {} as Navigator,
+      document: documentRef,
+      urlApi: {
+        createObjectURL,
+        revokeObjectURL,
+      } as unknown as typeof URL,
+    });
+
+    expect(() => actions.downloadBlob(new Blob(['x']), 'x.txt')).not.toThrow();
+
+    expect(revokeObjectURL).toHaveBeenCalledTimes(1);
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:attach-failed');
+  });
+
+  it('swallows a click failure while still removing the link and revoking the object URL', () => {
+    const createObjectURL = vi.fn(() => 'blob:click-failed');
+    const revokeObjectURL = vi.fn();
+    const scheduled: { callback: (() => void) | null } = { callback: null };
+    const scheduleTimeout = vi.fn((callback: () => void) => {
+      scheduled.callback = callback;
+      return 1;
+    });
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {
+        throw new Error('click blocked');
+      });
+
+    try {
+      const actions = createBrowserActions({
+        navigator: {} as Navigator,
+        document,
+        urlApi: {
+          createObjectURL,
+          revokeObjectURL,
+        } as unknown as typeof URL,
+        setTimeout: scheduleTimeout as unknown as typeof globalThis.setTimeout,
+      });
+
+      expect(() => actions.downloadBlob(new Blob(['x']), 'x.txt')).not.toThrow();
+      expect(document.querySelector('a[download]')).toBeNull();
+      expect(revokeObjectURL).not.toHaveBeenCalled();
+      expect(scheduled.callback).not.toBeNull();
+      scheduled.callback?.();
+      expect(revokeObjectURL).toHaveBeenCalledTimes(1);
+      expect(revokeObjectURL).toHaveBeenCalledWith('blob:click-failed');
     } finally {
       click.mockRestore();
     }

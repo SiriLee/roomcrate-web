@@ -490,6 +490,50 @@ describe('useRoomController download and refresh races', () => {
     );
   });
 
+  it('replays a committed upload over an older in-flight snapshot', async () => {
+    const api = createFakeApi();
+    const pending = deferred<RoomSnapshot>();
+    api.getSnapshot.mockReturnValueOnce(pending.promise);
+    const uploaded = fileEntry('e_uploaded', 2);
+    api.uploadFile.mockResolvedValueOnce(uploaded);
+    const initial = snapshotWith([textEntry('e_one', 1, 'old one')]);
+    const { result } = renderHook(() =>
+      useRoomController(api, 'K7Q2M9', initial, 'host-token'),
+    );
+
+    let refreshPromise!: Promise<void>;
+    act(() => {
+      refreshPromise = result.current.refresh();
+    });
+    expect(result.current.state.refreshing).toBe(true);
+
+    await act(async () => {
+      const uploadResult = await result.current.uploadFile(
+        new File(['pdf'], 'report.pdf'),
+        null,
+      );
+      expect(uploadResult.ok).toBe(true);
+      result.current.commitUploadedEntries([uploaded]);
+    });
+    expect(result.current.state.entries.map((entry) => entry.id)).toEqual([
+      'e_one',
+      'e_uploaded',
+    ]);
+
+    await act(async () => {
+      pending.resolve(snapshotWith([textEntry('e_one', 1, 'fresh one')]));
+      await refreshPromise;
+    });
+
+    expect(result.current.state.entries.map((entry) => entry.id)).toEqual([
+      'e_one',
+      'e_uploaded',
+    ]);
+    expect((result.current.state.entries[0] as TextEntry).text).toBe(
+      'fresh one',
+    );
+  });
+
   it('keeps local sends when the in-flight refresh later fails', async () => {
     const api = createFakeApi();
     const pending = deferred<RoomSnapshot>();
