@@ -181,6 +181,27 @@ describe('roomReducer host and closed states', () => {
     expect(next.entries).toEqual(prior.entries);
   });
 
+  it('keeps unavailable terminal when an older in-flight snapshot arrives', () => {
+    const prior: RoomState = {
+      ...initialRoomState(snapshot),
+      unavailable: true,
+      refreshError: apiError('room_not_found', 404),
+    };
+
+    const next = roomReducer(prior, {
+      type: 'snapshot-replaced',
+      snapshot: {
+        room: snapshot.room,
+        entries: [textEntry('e_stale', 3)],
+      },
+      replay: [{ kind: 'upsert-entry', entry: textEntry('e_replayed', 4) }],
+    });
+
+    expect(next).toBe(prior);
+    expect(next.unavailable).toBe(true);
+    expect(next.entries).toEqual(prior.entries);
+  });
+
   it('closes the room and ignores later mutations, refreshes, and snapshots', () => {
     const prior: RoomState = {
       ...initialRoomState(snapshot),

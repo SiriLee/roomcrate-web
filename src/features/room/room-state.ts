@@ -46,7 +46,7 @@ export function initialRoomState(snapshot: RoomSnapshot): RoomState {
 }
 
 export function roomReducer(state: RoomState, action: RoomAction): RoomState {
-  if (state.closed) {
+  if (state.closed || state.unavailable) {
     return state;
   }
 
@@ -64,7 +64,6 @@ export function roomReducer(state: RoomState, action: RoomAction): RoomState {
         ),
         refreshing: false,
         refreshError: null,
-        unavailable: false,
       };
 
     case 'refresh-failed':
@@ -80,6 +79,7 @@ export function roomReducer(state: RoomState, action: RoomAction): RoomState {
         ...state,
         unavailable: true,
         refreshError: action.error,
+        refreshing: false,
       };
 
     case 'host-invalid':

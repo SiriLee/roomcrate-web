@@ -521,4 +521,39 @@ describe('useRoomController download and refresh races', () => {
     expect(result.current.state.refreshError).toBe(error);
     expect(result.current.state.unavailable).toBe(false);
   });
+
+  it('does not let a late in-flight snapshot revive a room_not_found room', async () => {
+    const api = createFakeApi();
+    const pending = deferred<RoomSnapshot>();
+    api.getSnapshot.mockReturnValueOnce(pending.promise);
+    api.sendText.mockRejectedValueOnce(apiError('room_not_found', 404));
+    const initial = snapshotWith([textEntry('e_one', 1)]);
+    const { result } = renderHook(() =>
+      useRoomController(api, 'K7Q2M9', initial, null),
+    );
+
+    let refreshPromise!: Promise<void>;
+    act(() => {
+      refreshPromise = result.current.refresh();
+    });
+    expect(result.current.state.refreshing).toBe(true);
+
+    await act(async () => {
+      const failed = await result.current.sendText('too late', null);
+      expect(failed.ok).toBe(false);
+    });
+    expect(result.current.state.unavailable).toBe(true);
+    expect(result.current.state.refreshing).toBe(false);
+
+    await act(async () => {
+      pending.resolve(snapshotWith([textEntry('e_stale', 2)]));
+      await refreshPromise;
+    });
+
+    expect(result.current.state.unavailable).toBe(true);
+    expect(result.current.state.entries.map((entry) => entry.id)).toEqual([
+      'e_one',
+    ]);
+    expect(result.current.state.refreshing).toBe(false);
+  });
 });
