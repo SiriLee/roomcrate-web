@@ -309,7 +309,9 @@ describe('RoomScreen safe entry rendering', () => {
 describe('RoomScreen text sending integration', () => {
   it('sends raw text with the normalized local label, then clears input and shows the returned entry', async () => {
     const user = userEvent.setup();
-    const { api, storage } = setup(snapshotWith([textEntry('e_old', 1)]));
+    const { api, storage } = setup(
+      snapshotWith([textEntry('e_old', 1, 'old')]),
+    );
     vi.mocked(storage.getSenderLabel).mockReturnValue('  Alice  ');
     const raw = '  line one\n    line two  ';
     const sent = textEntry('e_sent', 2, raw);
@@ -381,5 +383,74 @@ describe('RoomScreen text sending integration', () => {
     expect(screen.getByText('old')).toBeInTheDocument();
     expect(screen.getByRole('list', { name: '房间条目' }).children).toHaveLength(1);
     expect(api.sendText).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('RoomScreen file upload integration', () => {
+  it('uploads selected files sequentially with the normalized local label and commits them after the batch', async () => {
+    const user = userEvent.setup();
+    const { api, storage } = setup(
+      snapshotWith([textEntry('e_old', 1, 'old')]),
+    );
+    vi.mocked(storage.getSenderLabel).mockReturnValue('  Alice  ');
+    const first = fileEntry(
+      'e_upload_one',
+      2,
+      { name: 'one.txt', mime: 'text/plain', previewable: false },
+      'Alice',
+    );
+    const second = fileEntry(
+      'e_upload_two',
+      3,
+      { name: 'two.txt', mime: 'text/plain', previewable: false },
+      'Alice',
+    );
+    api.uploadFile
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce(second);
+    const firstFile = new File(['one'], 'one.txt', { type: 'text/plain' });
+    const secondFile = new File(['two'], 'two.txt', { type: 'text/plain' });
+
+    await user.upload(screen.getByLabelText('选择文件上传'), [
+      firstFile,
+      secondFile,
+    ]);
+
+    expect(await screen.findByText('one.txt')).toBeInTheDocument();
+    expect(await screen.findByText('two.txt')).toBeInTheDocument();
+    expect(api.uploadFile).toHaveBeenNthCalledWith(
+      1,
+      'K7Q2M9',
+      firstFile,
+      'Alice',
+    );
+    expect(api.uploadFile).toHaveBeenNthCalledWith(
+      2,
+      'K7Q2M9',
+      secondFile,
+      'Alice',
+    );
+    expect(api.uploadFile).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('old')).toBeInTheDocument();
+    expect(screen.getByLabelText('选择文件上传')).toBeEnabled();
+  });
+
+  it('keeps the failed file and disables upload controls when the room becomes unavailable', async () => {
+    const user = userEvent.setup();
+    const { api } = setup(snapshotWith([textEntry('e_old', 1, 'old')]));
+    api.uploadFile.mockRejectedValue(apiError('room_not_found', 404));
+    const failedFile = new File(['payload'], 'retained.bin');
+
+    await user.upload(screen.getByLabelText('选择文件上传'), failedFile);
+
+    expect(await screen.findByText('上传失败')).toBeInTheDocument();
+    expect(screen.getByText('retained.bin')).toBeInTheDocument();
+    expect(screen.getByLabelText('选择文件上传')).toBeDisabled();
+    expect(screen.getByRole('button', { name: '重试失败文件' })).toBeDisabled();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '房间不存在或已关闭，请确认邀请码',
+    );
+    expect(api.uploadFile).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('list', { name: '房间条目' }).children).toHaveLength(1);
   });
 });

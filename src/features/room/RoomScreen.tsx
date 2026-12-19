@@ -5,7 +5,9 @@ import { normalizeSenderLabel } from '../../domain/entries';
 import type { RoomSnapshot } from '../../domain/types';
 import type { AppServices } from '../../services';
 import { EntryList } from './EntryList';
+import { FileUploader } from './FileUploader';
 import { TextComposer } from './TextComposer';
+import { useUploadQueue } from './useUploadQueue';
 import { useRoomController } from './useRoomController';
 
 const ROOM_UNAVAILABLE_MESSAGE = '房间不存在或已关闭，请确认邀请码';
@@ -30,6 +32,13 @@ export function RoomScreen(props: RoomScreenProps) {
   );
   const { state } = controller;
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
+  const uploadQueue = useUploadQueue({
+    uploadOne: (file, senderLabel) =>
+      controller.uploadFile(file, senderLabel),
+    commitEntries: (entries) => controller.commitUploadedEntries(entries),
+    getSenderLabel: () =>
+      normalizeSenderLabel(services.storage.getSenderLabel()),
+  });
 
   async function copyInviteCode() {
     const copied = await services.browser.copyText(inviteCode);
@@ -73,6 +82,10 @@ export function RoomScreen(props: RoomScreenProps) {
       {roomError !== null && <p role="alert">{roomError}</p>}
 
       <EntryList entries={state.entries} />
+      <FileUploader
+        disabled={state.unavailable || state.closed}
+        queue={uploadQueue}
+      />
       <TextComposer
         disabled={state.unavailable || state.closed}
         onSend={(text) =>
