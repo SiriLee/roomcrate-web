@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi, type Mock } from 'vitest';
 
@@ -219,5 +219,136 @@ describe('App view wiring', () => {
     expect(screen.queryByRole('status')).toBeNull();
     expect(api.getSnapshot).toHaveBeenCalledTimes(callsBeforeRemove);
     expect(storage.removeRoom).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns to entry and removes the local record exactly once after the creator closes the room', async () => {
+    const user = userEvent.setup();
+    const saved: SavedRoom[] = [
+      { inviteCode: 'K7Q2M9', hostToken: 'saved-token' },
+    ];
+    const { services, api, storage, getRooms } = createHarness(saved);
+    api.getSnapshot.mockResolvedValue(snapshot);
+    api.closeRoom.mockResolvedValue(undefined);
+    render(<App services={services} />);
+
+    await user.click(screen.getByRole('button', { name: '进入 K7Q2M9' }));
+    await screen.findByText('hello room');
+    await user.click(screen.getByRole('button', { name: '关闭房间' }));
+    await user.click(screen.getByRole('button', { name: '确认关闭房间' }));
+
+    expect(
+      await screen.findByRole('button', { name: '创建房间' }),
+    ).toBeInTheDocument();
+    expect(api.closeRoom).toHaveBeenCalledTimes(1);
+    expect(api.closeRoom).toHaveBeenCalledWith('saved-token');
+    expect(storage.removeRoom).toHaveBeenCalledTimes(1);
+    expect(storage.removeRoom).toHaveBeenCalledWith('K7Q2M9');
+    expect(getRooms()).toEqual([]);
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(api.getSnapshot).toHaveBeenCalledTimes(1);
+  });
+
+  it('still returns to entry and warns when local cleanup fails after a successful server close', async () => {
+    const user = userEvent.setup();
+    const saved: SavedRoom[] = [
+      { inviteCode: 'K7Q2M9', hostToken: 'saved-token' },
+    ];
+    const { services, api, storage, getRooms } = createHarness(saved);
+    api.getSnapshot.mockResolvedValue(snapshot);
+    api.closeRoom.mockResolvedValue(undefined);
+    storage.removeRoom.mockReturnValueOnce(false);
+    render(<App services={services} />);
+
+    await user.click(screen.getByRole('button', { name: '进入 K7Q2M9' }));
+    await screen.findByText('hello room');
+    await user.click(screen.getByRole('button', { name: '关闭房间' }));
+    await user.click(screen.getByRole('button', { name: '确认关闭房间' }));
+
+    expect(
+      await screen.findByRole('button', { name: '创建房间' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      /房间已关闭.*本机记录未能清理/,
+    );
+    expect(api.closeRoom).toHaveBeenCalledTimes(1);
+    expect(getRooms()).toEqual(saved);
+    expect(
+      screen.getByRole('button', { name: '移除 K7Q2M9 的本机记录' }),
+    ).toBeInTheDocument();
+  });
+
+  it('does not warn when the local record was already absent before a successful close', async () => {
+    const user = userEvent.setup();
+    const saved: SavedRoom[] = [
+      { inviteCode: 'K7Q2M9', hostToken: 'saved-token' },
+    ];
+    const { services, api, storage, getRooms } = createHarness(saved);
+    api.getSnapshot.mockResolvedValue(snapshot);
+    api.closeRoom.mockResolvedValue(undefined);
+    render(<App services={services} />);
+
+    await user.click(screen.getByRole('button', { name: '进入 K7Q2M9' }));
+    await screen.findByText('hello room');
+    storage.removeRoom('K7Q2M9');
+    await user.click(screen.getByRole('button', { name: '关闭房间' }));
+    await user.click(screen.getByRole('button', { name: '确认关闭房间' }));
+
+    expect(
+      await screen.findByRole('button', { name: '创建房间' }),
+    ).toBeInTheDocument();
+    expect(getRooms()).toEqual([]);
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(storage.removeRoom).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores a late close success after the user left and entered another room', async () => {
+    const user = userEvent.setup();
+    const saved: SavedRoom[] = [
+      { inviteCode: 'K7Q2M9', hostToken: 'first-token' },
+      { inviteCode: 'ABCD12', hostToken: 'second-token' },
+    ];
+    const secondSnapshot = {
+      room: snapshot.room,
+      entries: [
+        {
+          ...snapshot.entries[0],
+          id: 'e_two',
+          text: 'room B',
+        },
+      ],
+    };
+    const { services, api, storage, getRooms } = createHarness(saved);
+    api.getSnapshot.mockImplementation((code: string) =>
+      Promise.resolve(code === 'K7Q2M9' ? snapshot : secondSnapshot),
+    );
+    let resolveClose!: () => void;
+    const pendingClose = new Promise<void>((resolve) => {
+      resolveClose = resolve;
+    });
+    api.closeRoom.mockReturnValueOnce(pendingClose);
+    render(<App services={services} />);
+
+    await user.click(screen.getByRole('button', { name: '进入 K7Q2M9' }));
+    await screen.findByText('hello room');
+    await user.click(screen.getByRole('button', { name: '关闭房间' }));
+    await user.click(screen.getByRole('button', { name: '确认关闭房间' }));
+    await user.click(screen.getByRole('button', { name: /离开/ }));
+    await screen.findByRole('button', { name: '进入 ABCD12' });
+    await user.click(screen.getByRole('button', { name: '进入 ABCD12' }));
+    await screen.findByText('room B');
+
+    await act(async () => {
+      resolveClose();
+      await pendingClose;
+    });
+
+    expect(screen.getByRole('region', { name: '房间' })).toBeInTheDocument();
+    expect(screen.getByText('room B')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '创建房间' })).toBeNull();
+    expect(getRooms()).toEqual([
+      { inviteCode: 'ABCD12', hostToken: 'second-token' },
+    ]);
+    expect(storage.removeRoom).toHaveBeenCalledWith('K7Q2M9');
+    expect(storage.removeRoom).not.toHaveBeenCalledWith('ABCD12');
   });
 });

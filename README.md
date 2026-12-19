@@ -7,8 +7,8 @@ RoomCrate 的浏览器端（B/S）界面项目，使用 React、TypeScript 和 V
 ## 当前状态
 
 - 已完成前端基础设施：工程脚手架与运行时配置、类型化 HTTP API 客户端、领域逻辑、房间状态机/控制器、浏览器平台适配层，以及对应的单元测试。
-- 已实现基础交互页面：入口创建、邀请码与本机列表进入、创建凭证展示/复制/导出与降级提示、本机展示标识、房间条目安全展示、手动刷新、文本发送、顺序多文件上传（拖放与手动重试）、位图预览与受控下载。
-- 创建者删除/关房管理入口以及 Playwright 浏览器端流程测试尚待后续切片；范围见 [前端设计](docs/frontend-design.md)。
+- 已实现完整基础交互：入口创建、邀请码与本机列表进入、创建凭证展示/复制/导出与降级提示、本机展示标识、房间条目安全展示、手动刷新、文本发送、顺序多文件上传（拖放与手动重试）、位图预览与受控下载、创建者管理入口（删除条目、关闭房间的二次确认）。
+- 已接入 Chromium Playwright 浏览器端流程测试；测试通过内存假服务模拟 API，不访问真实后端。范围见 [前端设计](docs/frontend-design.md)。
 
 ## 文档
 
@@ -30,6 +30,7 @@ npm run dev
 | `npm run typecheck` | 检查 TypeScript 类型 |
 | `npm run test` | 以监听模式运行 Vitest |
 | `npm run test:run` | 运行一次 Vitest |
+| `npm run test:e2e` | 构建后运行 Chromium 端到端流程测试（首次需 `npx playwright install chromium`） |
 | `npm run build` | 类型检查并构建生产产物到 `dist/` |
 | `npm run preview` | 本地预览构建产物 |
 

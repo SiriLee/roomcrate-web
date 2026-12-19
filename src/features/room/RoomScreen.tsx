@@ -1,14 +1,22 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
-import { errorMessage } from '../../api/errors';
+import {
+  errorMessage,
+  isHostInvalid,
+  isRoomUnavailable,
+} from '../../api/errors';
 import { normalizeSenderLabel } from '../../domain/entries';
-import type { RoomSnapshot } from '../../domain/types';
+import type { Entry, RoomSnapshot } from '../../domain/types';
 import type { AppServices } from '../../services';
 import { EntryList } from './EntryList';
 import { FileUploader } from './FileUploader';
+import { HostControls } from './HostControls';
 import { TextComposer } from './TextComposer';
 import { useUploadQueue } from './useUploadQueue';
-import { useRoomController } from './useRoomController';
+import {
+  useRoomController,
+  type OperationResult,
+} from './useRoomController';
 
 const ROOM_UNAVAILABLE_MESSAGE = '房间不存在或已关闭，请确认邀请码';
 
@@ -33,6 +41,10 @@ export function RoomScreen(props: RoomScreenProps) {
   const { state } = controller;
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [managementOpen, setManagementOpen] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<Entry | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const deletingRef = useRef(false);
   const uploadQueue = useUploadQueue({
     uploadOne: (file, senderLabel) =>
       controller.uploadFile(file, senderLabel),
@@ -50,12 +62,83 @@ export function RoomScreen(props: RoomScreenProps) {
     );
   }
 
+  async function handleCloseRoom(): Promise<OperationResult> {
+    const result = await controller.closeRoom();
+    if (result.ok) {
+      props.onClosed();
+    }
+    return result;
+  }
+
+  function toggleManagement() {
+    if (deletingRef.current) {
+      return;
+    }
+    if (pendingDelete !== null) {
+      setActionNotice(null);
+    }
+    setPendingDelete(null);
+    setManagementOpen((open) => !open);
+  }
+
+  function requestDelete(entry: Entry) {
+    if (deletingRef.current) {
+      return;
+    }
+    setActionNotice(null);
+    setPendingDelete(entry);
+  }
+
+  function cancelDelete() {
+    if (deletingRef.current) {
+      return;
+    }
+    setActionNotice(null);
+    setPendingDelete(null);
+  }
+
+  async function confirmDelete() {
+    if (pendingDelete === null || deletingRef.current) {
+      return;
+    }
+    const target = pendingDelete;
+    deletingRef.current = true;
+    setDeleting(true);
+    setActionNotice(null);
+    try {
+      const result = await controller.deleteEntry(target.id);
+      if (result.ok) {
+        setPendingDelete(null);
+        setActionNotice(null);
+      } else if (isHostInvalid(result.error)) {
+        setPendingDelete(null);
+      } else {
+        setActionNotice(errorMessage(result.error));
+        if (
+          result.error.code === 'entry_not_found' ||
+          isRoomUnavailable(result.error)
+        ) {
+          setPendingDelete(null);
+        }
+      }
+    } finally {
+      deletingRef.current = false;
+      setDeleting(false);
+    }
+  }
+
   const roomError = state.unavailable
     ? ROOM_UNAVAILABLE_MESSAGE
     : state.refreshError !== null
       ? errorMessage(state.refreshError)
       : null;
   const actionsDisabled = state.unavailable || state.closed;
+  const canManage =
+    Boolean(hostToken) &&
+    !state.hostInvalid &&
+    !state.unavailable &&
+    !state.closed;
+  const deletionControlsVisible = canManage && managementOpen;
 
   return (
     <section aria-label="房间">
@@ -78,6 +161,21 @@ export function RoomScreen(props: RoomScreenProps) {
         <button type="button" onClick={props.onLeaveLocal}>
           离开并忘记房间
         </button>
+        {canManage && (
+          <>
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={toggleManagement}
+            >
+              管理入口
+            </button>
+            <HostControls
+              disabled={!canManage || deleting}
+              onClose={handleCloseRoom}
+            />
+          </>
+        )}
       </header>
 
       {copyStatus !== null && <p role="status">{copyStatus}</p>}
@@ -85,12 +183,39 @@ export function RoomScreen(props: RoomScreenProps) {
       {actionNotice !== null && !state.unavailable && (
         <p role="alert">{actionNotice}</p>
       )}
+      {state.hostInvalid && (
+        <p role="alert">管理凭证无效，已隐藏全部管理操作。</p>
+      )}
+
+      {canManage && pendingDelete !== null && (
+        <section role="alertdialog" aria-label="确认删除条目">
+          <p>删除后不可恢复。确认删除这条内容吗？</p>
+          {deleting && <p role="status">正在删除……</p>}
+          <button
+            type="button"
+            disabled={deleting}
+            onClick={() => void confirmDelete()}
+          >
+            确认删除
+          </button>
+          <button
+            type="button"
+            disabled={deleting}
+            onClick={cancelDelete}
+          >
+            取消删除
+          </button>
+        </section>
+      )}
 
       <EntryList
         entries={state.entries}
         inviteCode={inviteCode}
         config={services.config}
-        canManage={hostToken !== null}
+        canManage={deletionControlsVisible}
+        onDelete={
+          deletionControlsVisible ? (entry) => requestDelete(entry) : undefined
+        }
         disabled={actionsDisabled}
         onDownload={(entry) => {
           setActionNotice(null);

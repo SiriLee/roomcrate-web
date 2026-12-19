@@ -31,7 +31,15 @@ export function App({ services }: { services: AppServices }): JSX.Element {
       : action === 'closed'
         ? '房间已关闭，但本机记录未能清理，请手动移除。'
         : '已离开房间，但本机记录未能清理，请手动移除。';
-    setView({ name: 'entry', notice });
+    setView((current) => {
+      if (
+        current.name !== 'room' ||
+        current.inviteCode !== inviteCode
+      ) {
+        return current;
+      }
+      return { name: 'entry', notice };
+    });
   }
 
   function dismissEntryNotice() {
