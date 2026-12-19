@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -61,6 +61,50 @@ describe('CreatedRoomPanel credentials', () => {
     await user.click(screen.getByRole('button', { name: '复制管理 token' }));
     expect(browser.copyText).toHaveBeenLastCalledWith('host-token-sensitive');
     expect(screen.getByRole('status')).toHaveTextContent('已复制管理 token');
+  });
+
+  it('keeps the latest copy feedback when clipboard attempts finish out of order', async () => {
+    const user = userEvent.setup();
+    let resolveInvite!: (copied: boolean) => void;
+    let resolveToken!: (copied: boolean) => void;
+    const browser: BrowserActions = {
+      copyText: vi
+        .fn()
+        .mockReturnValueOnce(
+          new Promise<boolean>((resolve) => {
+            resolveInvite = resolve;
+          }),
+        )
+        .mockReturnValueOnce(
+          new Promise<boolean>((resolve) => {
+            resolveToken = resolve;
+          }),
+        ),
+      downloadBlob: vi.fn(),
+    };
+    render(
+      <CreatedRoomPanel
+        room={room}
+        storageOk
+        browser={browser}
+        onEnter={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: '复制邀请码' }));
+    await user.click(screen.getByRole('button', { name: '复制管理 token' }));
+    await act(async () => {
+      resolveToken(true);
+      await Promise.resolve();
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('已复制管理 token');
+
+    await act(async () => {
+      resolveInvite(false);
+      await Promise.resolve();
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('已复制管理 token');
+    expect(screen.getByRole('status')).not.toHaveTextContent('手动选择');
   });
 
   it('shows manual-copy guidance without false success when copy fails', async () => {

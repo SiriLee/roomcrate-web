@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import {
   formatHostExport,
@@ -21,12 +21,18 @@ export function CreatedRoomPanel({
   onEnter,
 }: CreatedRoomPanelProps) {
   const [status, setStatus] = useState<string | null>(null);
+  const copyRequestRef = useRef(0);
 
   async function copyCredential(
     value: string,
     label: '邀请码' | '管理 token',
   ) {
+    const requestId = copyRequestRef.current + 1;
+    copyRequestRef.current = requestId;
     const copied = await browser.copyText(value);
+    if (requestId !== copyRequestRef.current) {
+      return;
+    }
     setStatus(
       copied
         ? `已复制${label}`

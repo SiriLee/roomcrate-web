@@ -40,6 +40,7 @@ export function RoomScreen(props: RoomScreenProps) {
   );
   const { state } = controller;
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
+  const copyRequestRef = useRef(0);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [managementOpen, setManagementOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<Entry | null>(null);
@@ -54,7 +55,12 @@ export function RoomScreen(props: RoomScreenProps) {
   });
 
   async function copyInviteCode() {
+    const requestId = copyRequestRef.current + 1;
+    copyRequestRef.current = requestId;
     const copied = await services.browser.copyText(inviteCode);
+    if (requestId !== copyRequestRef.current) {
+      return;
+    }
     setCopyStatus(
       copied
         ? '已复制邀请码'

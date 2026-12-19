@@ -101,6 +101,78 @@ describe('LocalRoomStorage records', () => {
     ]);
   });
 
+  it('rejects saveRoom with an invalid runtime hostToken without changing stored records', () => {
+    const storage = new MemoryStorage();
+    const rooms = createLocalRoomStorage(storage);
+    rooms.saveRoom({ inviteCode: 'K7Q2M9', hostToken: 'h1' });
+
+    expect(
+      rooms.saveRoom({
+        inviteCode: 'ABCD12',
+        hostToken: undefined as unknown as string | null,
+      }),
+    ).toBe(false);
+    expect(
+      rooms.saveRoom({
+        inviteCode: 'WXYZ89',
+        hostToken: 42 as unknown as string | null,
+      }),
+    ).toBe(false);
+    expect(
+      rooms.saveRoom({
+        inviteCode: 'K7Q2M9',
+        hostToken: undefined as unknown as string | null,
+      }),
+    ).toBe(false);
+
+    expect(rooms.listRooms()).toEqual([
+      { inviteCode: 'K7Q2M9', hostToken: 'h1' },
+    ]);
+    expect(rooms.findByCode('K7Q2M9')).toEqual({
+      inviteCode: 'K7Q2M9',
+      hostToken: 'h1',
+    });
+    expect(storage.getItem('roomcrate.rooms.v1')).not.toContain('ABCD12');
+    expect(storage.getItem('roomcrate.rooms.v1')).not.toContain('WXYZ89');
+  });
+
+  it('deduplicates corrupted repeated invite-code records on reads and storage operations', () => {
+    const storage = new MemoryStorage();
+    storage.setItem(
+      'roomcrate.rooms.v1',
+      JSON.stringify([
+        { inviteCode: 'k7q2m9', hostToken: 'first-token' },
+        { inviteCode: 'K7Q2M9', hostToken: 'duplicate-token' },
+        { inviteCode: 'ABCD12', hostToken: null },
+        { inviteCode: 'ABCD12', hostToken: 'another-duplicate' },
+      ]),
+    );
+    const rooms = createLocalRoomStorage(storage);
+
+    expect(rooms.listRooms()).toEqual([
+      { inviteCode: 'K7Q2M9', hostToken: 'first-token' },
+      { inviteCode: 'ABCD12', hostToken: null },
+    ]);
+    expect(rooms.findByCode('k7q2m9')).toEqual({
+      inviteCode: 'K7Q2M9',
+      hostToken: 'first-token',
+    });
+    expect(rooms.findByCode('ABCD12')).toEqual({
+      inviteCode: 'ABCD12',
+      hostToken: null,
+    });
+
+    expect(rooms.saveRoom({ inviteCode: 'K7Q2M9', hostToken: 'h4' })).toBe(true);
+    expect(rooms.listRooms()).toEqual([
+      { inviteCode: 'K7Q2M9', hostToken: 'h4' },
+      { inviteCode: 'ABCD12', hostToken: null },
+    ]);
+    expect(rooms.removeRoom('ABCD12')).toBe(true);
+    expect(rooms.listRooms()).toEqual([
+      { inviteCode: 'K7Q2M9', hostToken: 'h4' },
+    ]);
+  });
+
   it('writes only room records and the sender label keys', () => {
     const storage = new MemoryStorage();
     const rooms = createLocalRoomStorage(storage);
