@@ -1,3 +1,4 @@
+import { avatars } from '../../platform/appearance';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { buildPreviewUrl, type RuntimeConfig } from '../../app-config';
 import { formatDateTime } from '../../domain/format';
@@ -105,7 +106,13 @@ export function EntryList({
             const trigger = event.currentTarget.querySelector<HTMLButtonElement>('.more')!;
             setAnchor({ id: entry.id, x: event.clientX, y: event.clientY, trigger });
           }}>
-            <bdi className="sender" data-tone={tones.get(name)} title={name}>{name}</bdi>
+            <div className="sender" data-tone={tones.get(name)} title={name}>
+              {entry.avatar !== undefined && avatars[entry.avatar] && (
+                <span aria-hidden="true">{avatars[entry.avatar]}</span>
+              )}
+              {entry.isHost && <span className="crown" role="img" aria-label="房主">♛</span>}
+              <bdi>{name}</bdi>
+            </div>
             {entry.kind === 'text' ? (
               <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{entry.text}</p>
             ) : (

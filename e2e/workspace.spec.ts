@@ -26,10 +26,10 @@ test('mobile preferences, scroll position and portable history', async ({ page }
   await expect(jump).toBeVisible();
   backend.addExternalText(inviteCode, '新消息');
   await button('刷新').click();
-  await expect(page.getByText('新消息')).toBeAttached();
+  await expect(scroll.getByText('新消息', { exact: true })).toBeAttached();
   expect(await scroll.evaluate(el => el.scrollTop)).toBe(0);
   await jump.click();
-  await expect(page.getByText('新消息')).toBeInViewport();
+  await expect(scroll.getByText('新消息', { exact: true })).toBeInViewport();
   expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(375);
   await button('房间菜单').click();
   await page.keyboard.press('Escape');

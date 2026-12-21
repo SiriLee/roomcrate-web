@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 
 import {
-  avatars, colors, modes, readSettings, saveSettings, type defaults,
+  AvatarContext, avatars, colors, modes, readSettings, saveSettings, type defaults,
 } from './platform/appearance';
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -49,15 +49,17 @@ export function AppShell({ children }: { children: ReactNode }) {
             </button>)}
         </fieldset>
         <fieldset>
-          <legend>本机头像</legend>
+          <legend>消息头像</legend>
           {avatars.map(avatar =>
             <button key={avatar} aria-pressed={avatar === settings.avatar}
               onClick={() => change({ avatar })}>{avatar}</button>)}
         </fieldset>
-        <small>仅在此浏览器生效，头像不会发送给其他成员。</small>
+        <small>外观仅在本机生效。支持头像的房间会在新消息和文件旁显示所选头像。</small>
         {temporary && <p role="alert">无法保存外观，本次使用仍然有效。</p>}
       </dialog>
-      <main>{children}</main>
+      <AvatarContext.Provider value={avatars.indexOf(settings.avatar)}>
+        <main>{children}</main>
+      </AvatarContext.Provider>
     </div>
   );
 }

@@ -146,8 +146,9 @@ code { font-size: 24px; font-weight: bold; letter-spacing: 3px; padding-left: 12
 .role { background: var(--tint); color: var(--accent); border-radius: 8px; font-size: 12px; padding: 2px 8px }
 .app:has(.room) { padding: 0 clamp(6px, 1.4vw, 26px) 10px }
 .app:has(.room) .topbar { height: 60px; max-width: 1900px; margin: auto }
-.room .conversation { gap: 8px }
-.role span { font-size: 16px; color: light-dark(#905a00, #ffcf62) }
+.room .conversation { gap: 8px; position: relative }
+.room .menu-toggle { z-index: 1 }
+.crown { font-size: 17px; color: light-dark(#905a00, #ffcf62) }
 .menu-toggle { position: absolute; top: 12px; left: 12px; padding: 9px; display: flex }
 dialog.sidebar {
   margin: 0;
@@ -168,7 +169,7 @@ dialog.sidebar {
 .scroll ol { display: grid; gap: 2px }
 .scroll li {
   display: grid;
-  grid-template-columns: clamp(86px, 10vw, 152px) minmax(0, 1fr) 32px;
+  grid-template-columns: clamp(132px, 12vw, 180px) minmax(0, 1fr) 32px;
   align-items: start;
   gap: 12px;
   border-radius: 8px;
@@ -177,6 +178,10 @@ dialog.sidebar {
 }
 .scroll li:hover, .scroll li:focus-within { background: var(--surface) }
 .sender {
+  display: flex;
+  align-items: center;
+  justify-content: end;
+  gap: 4px;
   font-weight: 650;
   text-align: right;
   font-size: 14px;
@@ -186,6 +191,8 @@ dialog.sidebar {
   border-right: 1px solid var(--line);
   padding: 2px 12px 2px 0;
 }
+.sender bdi { overflow: hidden; text-overflow: ellipsis }
+.sender > span { flex-shrink: 0; font-size: 17px }
 [data-tone="0"] { color: light-dark(#2857a2, #90bcff) }
 [data-tone="1"] { color: light-dark(#9b344f, #ff99bc) }
 [data-tone="2"] { color: light-dark(#007064, #60d9c2) }
@@ -220,7 +227,20 @@ dialog.sidebar {
 ol img { max-width: 100%; max-height: 24vh; border-radius: 8px }
 .composer { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
 .composer form { flex: 1; min-width: 0 }
-.uploader { position: relative }
+.drop-overlay {
+  position: absolute;
+  inset: 6px;
+  border: 3px dashed var(--accent);
+  border-radius: 18px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  color: var(--accent);
+  font-size: clamp(18px, 3vw, 30px);
+  font-weight: 650;
+  pointer-events: none;
+  z-index: 6;
+}
 .uploader label { color: var(--accent); cursor: pointer; width: 42px; height: 42px; border-radius: 12px; background: var(--tint); display: grid; place-items: center }
 .uploader label::before { content: '＋' / ''; font-size: 22px }
 .uploader:has(ul) { flex-basis: 100% }
@@ -234,8 +254,9 @@ ol img { max-width: 100%; max-height: 24vh; border-radius: 8px }
   .topbar { height: 66px }
   .home { margin-top: 5vh }
   .room { min-height: calc(100dvh - 72px) }
-  .scroll li { grid-template-columns: 66px minmax(0, 1fr) 32px; gap: 6px; padding: 2px 0 }
-  .sender { padding-right: 5px; font-size: 13px }
+  .scroll li { grid-template-columns: 104px minmax(0, 1fr) 32px; gap: 6px; padding: 2px 0 }
+  .sender { gap: 2px; padding-right: 4px; font-size: 13px }
+  .sender > span { font-size: 14px }
   .uploader > div { display: none }
   .more { min-height: 32px }
   .room .conversation { padding: 10px }

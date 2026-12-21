@@ -172,7 +172,7 @@ export function RoomScreen(props: RoomScreenProps) {
       <div className="conversation">
         <header>
           <h2>房间会话</h2>
-          <span className="role">{canManage ? <><span aria-hidden="true">♛ </span>房主</> : '成员'}</span>
+          <span className="role">{canManage ? '房主' : '成员'}</span>
           <button
             disabled={state.refreshing || state.unavailable}
             onClick={() => void controller.refresh()}

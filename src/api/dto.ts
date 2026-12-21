@@ -67,6 +67,7 @@ function parseRoomTimes(value: unknown): RoomTimes {
   return {
     createdAt: stringAt(record, 'created_at'),
     expiresAt: stringAt(record, 'expires_at'),
+    ...(record.sender_profiles === true && { senderProfiles: true }),
   };
 }
 
@@ -92,6 +93,8 @@ function parseEntryBase(record: JsonRecord) {
     createdAt: stringAt(record, 'created_at'),
     senderLabel: nullableStringAt(record, 'sender_label'),
     sourceIp: stringAt(record, 'source_ip'),
+    ...(typeof record.avatar === 'number' && Number.isInteger(record.avatar) && { avatar: record.avatar }),
+    ...(record.is_host === true && { isHost: true }),
   };
 }
 
@@ -131,6 +134,7 @@ export function parseCreatedRoomDto(value: unknown): CreatedRoom {
     hostToken: stringAt(record, 'host_token'),
     createdAt: stringAt(record, 'created_at'),
     expiresAt: stringAt(record, 'expires_at'),
+    ...(record.sender_profiles === true && { senderProfiles: true }),
   };
 }
 

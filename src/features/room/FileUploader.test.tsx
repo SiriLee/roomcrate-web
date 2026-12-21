@@ -178,3 +178,22 @@ describe('FileUploader status and disablement', () => {
     expect(queue.retryFailed).not.toHaveBeenCalled();
   });
 });
+
+it('accepts files on the entire conversation and blocks navigation outside it', () => {
+  const queue = createQueue();
+  render(<div className="conversation">
+    <p>消息列表</p>
+    <FileUploader disabled={false} queue={queue} />
+  </div>);
+  const item = file('sample.txt');
+  const dataTransfer = { types: ['Files'], files: [item] };
+  const target = screen.getByText('消息列表');
+  expect(fireEvent.dragOver(target, { dataTransfer })).toBe(false);
+  expect(screen.getByRole('status')).toHaveTextContent('松开即可上传');
+  expect(fireEvent.drop(document.body, { dataTransfer })).toBe(false);
+  expect(queue.addFiles).not.toHaveBeenCalled();
+  expect(screen.queryByRole('status')).toBeNull();
+  expect(fireEvent.drop(target, { dataTransfer })).toBe(false);
+  expect(queue.addFiles).toHaveBeenCalledExactlyOnceWith([item]);
+  expect(fireEvent.drop(target, { dataTransfer: { types: ['text/plain'] } })).toBe(true);
+});

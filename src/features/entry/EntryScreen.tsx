@@ -129,6 +129,7 @@ export function EntryScreen({
         room: {
           createdAt: createdRoom.createdAt,
           expiresAt: createdRoom.expiresAt,
+          ...(createdRoom.senderProfiles && { senderProfiles: true }),
         },
         entries: [],
       },
