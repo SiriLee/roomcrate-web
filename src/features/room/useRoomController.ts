@@ -1,5 +1,4 @@
-import { useContext, useReducer, useRef } from 'react';
-import { AvatarContext } from '../../platform/appearance';
+import { useReducer, useRef } from 'react';
 
 import {
   isHostInvalid,
@@ -92,10 +91,6 @@ export function useRoomController(
     initialSnapshot,
     initialRoomState,
   );
-  const avatar = useContext(AvatarContext);
-  const profile = initialSnapshot.room.senderProfiles
-    ? [{ avatar, hostToken: state.hostInvalid ? null : hostToken }] as const
-    : [] as const;
   const closedRef = useRef(false);
   const unavailableRef = useRef(false);
   const refreshInFlightRef = useRef(false);
@@ -180,7 +175,7 @@ export function useRoomController(
       return failure(terminal);
     }
     try {
-      const entry = await api.sendText(inviteCode, text, senderLabel, ...profile);
+      const entry = await api.sendText(inviteCode, text, senderLabel);
       const afterRequest = terminalError();
       if (afterRequest !== null) {
         return failure(afterRequest);
@@ -201,7 +196,7 @@ export function useRoomController(
       return failure(terminal);
     }
     try {
-      const entry = await api.uploadFile(inviteCode, file, senderLabel, ...profile);
+      const entry = await api.uploadFile(inviteCode, file, senderLabel);
       const afterRequest = terminalError();
       if (afterRequest !== null) {
         return failure(afterRequest);

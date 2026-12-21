@@ -9,6 +9,7 @@ import type { OperationResult } from './useRoomController';
 
 export interface EntryListProps {
   entries: Entry[];
+  localAvatars: ReadonlyMap<string, string>;
   inviteCode: string;
   config: RuntimeConfig;
   canManage: boolean;
@@ -90,14 +91,15 @@ function MessageDetails({ entry, anchor, onDelete, dismiss }: {
 }
 
 export function EntryList({
-  entries, inviteCode, config, canManage, onDelete, disabled, onDownload, onNotice, browser,
+  entries, localAvatars, inviteCode, config, canManage, onDelete, disabled, onDownload, onNotice, browser,
 }: EntryListProps) {
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   const tones = assignTones(entries);
   return (
     <ol aria-label="房间条目">
       {entries.map(entry => {
-        const { name } = sender(entry);
+        const { name, hash } = sender(entry);
+        const localAvatar = localAvatars.get(entry.id);
         const open = anchor?.id === entry.id;
         const time = formatMessageTime(entry.createdAt);
         return (
@@ -108,10 +110,10 @@ export function EntryList({
             setAnchor({ id: entry.id, x: event.clientX, y: event.clientY, trigger });
           }}>
             <div className="sender" data-tone={tones.get(name)} title={name}>
-              {entry.avatar !== undefined && avatars[entry.avatar] && (
-                <span aria-hidden="true">{avatars[entry.avatar]}</span>
+              <span aria-hidden="true">{localAvatar ?? avatars[hash % avatars.length]}</span>
+              {localAvatar && canManage && (
+                <span className="crown" role="img" aria-label="本机房主" title="本机持有房主凭证">♛</span>
               )}
-              {entry.isHost && <span className="crown" role="img" aria-label="房主">♛</span>}
               <bdi>{name}</bdi>
             </div>
             {entry.kind === 'text' ? (

@@ -1,5 +1,4 @@
 export interface RoomTimes {
-  senderProfiles?: boolean;
   createdAt: string;
   expiresAt: string;
 }
@@ -15,8 +14,6 @@ export interface RoomSnapshot {
 }
 
 interface EntryBase {
-  avatar?: number;
-  isHost?: boolean;
   id: string;
   seq: number;
   createdAt: string;

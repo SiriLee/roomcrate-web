@@ -588,21 +588,3 @@ describe('RoomApi error handling', () => {
     expect(isRoomUnavailable(hostError)).toBe(false);
   });
 });
-
-it('sends profile headers only when supplied and reads server-confirmed roles', async () => {
-  const { api, calls } = setup(() =>
-    jsonResponse({ entry: { ...textDto, avatar: 0, is_host: true } }, 201));
-  const entry = await api.sendText('K7Q2M9', 'hello', 'Alice', {
-    avatar: 0, hostToken: 'host-token',
-  });
-  expect(entry).toMatchObject({ avatar: 0, isHost: true });
-  expect(headersOf(calls[0].init)).toMatchObject({
-    'X-Room-Avatar': '0', 'X-Host-Token': 'host-token',
-  });
-  expect(calls[0].init?.redirect).toBe('error');
-  expect(calls[0].init?.body).not.toContain('host-token');
-  await api.uploadFile('K7Q2M9', new File(['hi'], 'a.txt'), null, {
-    avatar: 3, hostToken: null,
-  });
-  expect(headersOf(calls[1].init)).toEqual({ 'X-Room-Code': 'K7Q2M9', 'X-Room-Avatar': '3' });
-});

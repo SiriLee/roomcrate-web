@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useContext, useRef, useState } from 'react';
 
 import {
   errorMessage,
@@ -8,6 +8,7 @@ import {
 import { normalizeSenderLabel } from '../../domain/entries';
 import { formatDateTime } from '../../domain/format';
 import { formatHistory } from '../../domain/history';
+import { AvatarContext } from '../../platform/appearance';
 import { RoomSidebar } from './RoomSidebar';
 import { Timeline } from './Timeline';
 import type { Entry, RoomSnapshot } from '../../domain/types';
@@ -50,10 +51,25 @@ export function RoomScreen(props: RoomScreenProps) {
   const [pendingDelete, setPendingDelete] = useState<Entry | null>(null);
   const [deleting, setDeleting] = useState(false);
   const deletingRef = useRef(false);
+  const avatar = useContext(AvatarContext);
+  const [localAvatars, setLocalAvatars] = useState(() => new Map<string, string>());
+
+  // Only successful sends in this room view establish local ownership.
+  function rememberSent(entries: Entry[]) {
+    setLocalAvatars(previous => {
+      const next = new Map(previous);
+      for (const entry of entries) next.set(entry.id, avatar);
+      return next;
+    });
+  }
+
   const uploadQueue = useUploadQueue({
     uploadOne: (file, senderLabel) =>
       controller.uploadFile(file, senderLabel),
-    commitEntries: (entries) => controller.commitUploadedEntries(entries),
+    commitEntries: (entries) => {
+      rememberSent(entries);
+      controller.commitUploadedEntries(entries);
+    },
     getSenderLabel: () =>
       normalizeSenderLabel(services.storage.getSenderLabel()),
   });
@@ -214,6 +230,7 @@ export function RoomScreen(props: RoomScreenProps) {
           {!state.entries.length && <p className="empty">还没有内容，发送文字或上传文件开始分享。</p>}
           <EntryList
             entries={state.entries}
+            localAvatars={localAvatars}
             inviteCode={inviteCode}
             config={services.config}
             canManage={canManage}
@@ -234,12 +251,14 @@ export function RoomScreen(props: RoomScreenProps) {
           />
           <TextComposer
             disabled={actionsDisabled}
-            onSend={(text) =>
-              controller.sendText(
+            onSend={async (text) => {
+              const result = await controller.sendText(
                 text,
                 normalizeSenderLabel(services.storage.getSenderLabel()),
-              )
-            }
+              );
+              if (result.ok) rememberSent([result.value]);
+              return result;
+            }}
           />
         </div>
       </div>

@@ -346,6 +346,22 @@ describe('RoomScreen safe entry rendering', () => {
 });
 
 describe('RoomScreen text sending integration', () => {
+  it('only marks locally sent IDs, even after refreshing identical names and addresses', async () => {
+    const user = userEvent.setup();
+    const other = textEntry('other', 1, 'other message', 'Alice');
+    const mine = textEntry('mine', 2, 'my message', 'Alice');
+    const { api, storage } = setup(snapshotWith([other]), { hostToken: 'host-token' });
+    vi.mocked(storage.getSenderLabel).mockReturnValue('Alice');
+    api.sendText.mockResolvedValue(mine);
+    api.getSnapshot.mockResolvedValue(snapshotWith([other, mine]));
+    await user.type(screen.getByLabelText('文本内容'), 'my message{Enter}');
+    await user.click(screen.getByRole('button', { name: '刷新' }));
+    expect(api.sendText).toHaveBeenCalledWith('K7Q2M9', 'my message', 'Alice');
+    const badge = screen.getByRole('img', { name: '本机房主' });
+    expect(badge.closest('li')).toHaveTextContent('my message');
+    expect(badge.closest('li')).toHaveTextContent('🐈');
+  });
+
   it('sends raw text with the normalized local label, then clears input and shows the returned entry', async () => {
     const user = userEvent.setup();
     const { api, storage } = setup(

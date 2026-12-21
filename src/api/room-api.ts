@@ -12,18 +12,6 @@ import {
 } from './dto';
 import { RoomCrateError } from './errors';
 
-export interface SenderProfile {
-  avatar: number;
-  hostToken: string | null;
-}
-
-function senderHeaders(profile?: SenderProfile) {
-  return profile ? {
-    'X-Room-Avatar': String(profile.avatar),
-    ...(profile.hostToken && { 'X-Host-Token': profile.hostToken }),
-  } : {};
-}
-
 export interface RoomApi {
   createRoom(): Promise<CreatedRoom>;
   getSnapshot(inviteCode: string): Promise<RoomSnapshot>;
@@ -31,13 +19,11 @@ export interface RoomApi {
     inviteCode: string,
     text: string,
     senderLabel: string | null,
-    profile?: SenderProfile,
   ): Promise<Entry>;
   uploadFile(
     inviteCode: string,
     file: File,
     senderLabel: string | null,
-    profile?: SenderProfile,
   ): Promise<Entry>;
   deleteEntry(hostToken: string, entryId: string): Promise<void>;
   closeRoom(hostToken: string): Promise<void>;
@@ -188,16 +174,14 @@ export function createHttpRoomApi(
       );
     },
 
-    sendText(inviteCode, text, senderLabel, profile) {
+    sendText(inviteCode: string, text: string, senderLabel: string | null) {
       return requestJson(
         '/room/text',
         {
           method: 'POST',
-          ...(profile && { redirect: 'error' }),
           headers: {
             'X-Room-Code': inviteCode,
             'Content-Type': 'application/json',
-            ...senderHeaders(profile),
           },
           credentials: 'omit',
           body: JSON.stringify({ text, sender_label: senderLabel }),
@@ -210,7 +194,6 @@ export function createHttpRoomApi(
       inviteCode: string,
       file: File,
       senderLabel: string | null,
-      profile?: SenderProfile,
     ) {
       const form = new FormData();
       form.append('file', file, file.name);
@@ -221,8 +204,7 @@ export function createHttpRoomApi(
         '/room/files',
         {
           method: 'POST',
-          ...(profile && { redirect: 'error' }),
-          headers: { 'X-Room-Code': inviteCode, ...senderHeaders(profile) },
+          headers: { 'X-Room-Code': inviteCode },
           credentials: 'omit',
           body: form,
         },

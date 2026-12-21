@@ -49,15 +49,15 @@ export function AppShell({ children }: { children: ReactNode }) {
             </button>)}
         </fieldset>
         <fieldset>
-          <legend>消息头像</legend>
+          <legend>本机头像</legend>
           {avatars.map(avatar =>
             <button key={avatar} aria-pressed={avatar === settings.avatar}
               onClick={() => change({ avatar })}>{avatar}</button>)}
         </fieldset>
-        <small>外观仅在本机生效。支持头像的房间会在新消息和文件旁显示所选头像。</small>
+        <small>仅本机可见。所选头像用于本次进入房间后新发送的消息和文件。</small>
         {temporary && <p role="alert">无法保存外观，本次使用仍然有效。</p>}
       </dialog>
-      <AvatarContext.Provider value={avatars.indexOf(settings.avatar)}>
+      <AvatarContext.Provider value={settings.avatar}>
         <main>{children}</main>
       </AvatarContext.Provider>
     </div>
