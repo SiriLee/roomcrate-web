@@ -47,7 +47,6 @@ export function RoomScreen(props: RoomScreenProps) {
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
   const copyRequestRef = useRef(0);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
-  const [managementOpen, setManagementOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<Entry | null>(null);
   const [deleting, setDeleting] = useState(false);
   const deletingRef = useRef(false);
@@ -79,17 +78,6 @@ export function RoomScreen(props: RoomScreenProps) {
       props.onClosed();
     }
     return result;
-  }
-
-  function toggleManagement() {
-    if (deletingRef.current) {
-      return;
-    }
-    if (pendingDelete !== null) {
-      setActionNotice(null);
-    }
-    setPendingDelete(null);
-    setManagementOpen((open) => !open);
   }
 
   function requestDelete(entry: Entry) {
@@ -149,7 +137,6 @@ export function RoomScreen(props: RoomScreenProps) {
     !state.hostInvalid &&
     !state.unavailable &&
     !state.closed;
-  const deletionControlsVisible = canManage && managementOpen;
 
   return (
     <section className="room" aria-label="房间">
@@ -174,18 +161,6 @@ export function RoomScreen(props: RoomScreenProps) {
               'roomcrate-' + new Date().toISOString().slice(0, 10) + '.json',
             )
           }>导出记录</button>
-          {canManage && (
-            <button
-              disabled={deleting}
-              aria-pressed={managementOpen}
-              onClick={event => {
-                toggleManagement();
-                event.currentTarget.closest('dialog')?.close();
-              }}
-            >
-              管理入口
-            </button>
-          )}
         </div>
         <div className="room-exit">
           <button onClick={props.onLeaveLocal}>离开并忘记房间</button>
@@ -197,7 +172,7 @@ export function RoomScreen(props: RoomScreenProps) {
       <div className="conversation">
         <header>
           <h2>房间会话</h2>
-          <span className="role">{canManage ? '房主' : '成员'}</span>
+          <span className="role">{canManage ? <><span aria-hidden="true">♛ </span>房主</> : '成员'}</span>
           <button
             disabled={state.refreshing || state.unavailable}
             onClick={() => void controller.refresh()}
@@ -205,11 +180,6 @@ export function RoomScreen(props: RoomScreenProps) {
             刷新
           </button>
         </header>
-        {deletionControlsVisible && (
-          <button className="manage-done" disabled={deleting} onClick={toggleManagement}>
-            结束管理
-          </button>
-        )}
         {notice !== null && <p role="status">{notice}</p>}
         {roomError !== null && <p role="alert">{roomError}</p>}
         {actionNotice !== null && !state.unavailable && (
@@ -246,10 +216,8 @@ export function RoomScreen(props: RoomScreenProps) {
             entries={state.entries}
             inviteCode={inviteCode}
             config={services.config}
-            canManage={deletionControlsVisible}
-            onDelete={
-              deletionControlsVisible ? (entry) => requestDelete(entry) : undefined
-            }
+            canManage={canManage}
+            onDelete={requestDelete}
             disabled={actionsDisabled}
             onDownload={(entry) => {
               setActionNotice(null);
@@ -259,19 +227,21 @@ export function RoomScreen(props: RoomScreenProps) {
             browser={services.browser}
           />
         </Timeline>
-        <FileUploader
-          disabled={actionsDisabled}
-          queue={uploadQueue}
-        />
-        <TextComposer
-          disabled={actionsDisabled}
-          onSend={(text) =>
-            controller.sendText(
-              text,
-              normalizeSenderLabel(services.storage.getSenderLabel()),
-            )
-          }
-        />
+        <div className="composer">
+          <FileUploader
+            disabled={actionsDisabled}
+            queue={uploadQueue}
+          />
+          <TextComposer
+            disabled={actionsDisabled}
+            onSend={(text) =>
+              controller.sendText(
+                text,
+                normalizeSenderLabel(services.storage.getSenderLabel()),
+              )
+            }
+          />
+        </div>
       </div>
     </section>
   );

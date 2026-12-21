@@ -330,14 +330,14 @@ describe('RoomScreen safe entry rendering', () => {
     expect(screen.queryByText('展示标识：null')).toBeNull();
     expect(screen.queryByText(/已验证/)).toBeNull();
 
-    expect(screen.getByText('192.168.1.10')).toBeInTheDocument();
-    expect(screen.getByText('192.168.1.109')).toBeInTheDocument();
+    expect(screen.queryByText('192.168.1.10')).toBeNull();
+    expect(screen.getByText(/^设备 /)).toBeInTheDocument();
     expect(screen.getByText('1.5 KiB')).toBeInTheDocument();
     expect(screen.getByText('Bob')).toBeInTheDocument();
-    const times = container.querySelectorAll('time');
-    expect(times).toHaveLength(2);
-    expect([...times].every((time) => time.getAttribute('dateTime') !== null)).toBe(true);
-    expect([...times].every((time) => (time.textContent ?? '').length > 0)).toBe(true);
+    expect(container.querySelector('time')).toBeNull();
+    fireEvent.contextMenu(textElement);
+    expect(screen.getByText('192.168.1.10')).toBeInTheDocument();
+    expect(container.querySelector('time')).toHaveAttribute('dateTime');
   });
 });
 
@@ -649,29 +649,37 @@ describe('RoomScreen creator management and deletion', () => {
   it('hides all host-only controls from an ordinary member', () => {
     const { api } = setup(snapshotWith([textEntry('e_one', 1)]));
 
-    expect(screen.queryByRole('button', { name: '管理入口' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '消息管理' })).toBeNull();
     expect(screen.queryByRole('button', { name: '关闭房间' })).toBeNull();
     expect(screen.queryByRole('button', { name: '删除条目' })).toBeNull();
     expect(api.deleteEntry).not.toHaveBeenCalled();
     expect(api.closeRoom).not.toHaveBeenCalled();
   });
 
-  it('shows management and close controls to the creator and reveals deletes only while management is open', async () => {
+  it('separates the first eight names even when their preferred tones collide', () => {
+    const names = ['A', 'I', 'Q', 'Y', 'a', 'i', 'q', 'y', 'A'];
+    const { container } = setup(snapshotWith(names.map((name, i) =>
+      textEntry(String(i), i + 1, 'hello', name),
+    )));
+    const tones = Array.from(container.querySelectorAll('.sender'), el => el.getAttribute('data-tone'));
+    expect(new Set(tones.slice(0, 8)).size).toBe(8);
+    expect(tones[8]).toBe(tones[0]);
+  });
+
+  it('only offers deletion for the selected message and dismisses with Escape', async () => {
     const user = userEvent.setup();
     const { api } = setup(
       snapshotWith([textEntry('e_one', 1), fileEntry('e_file', 2)]),
       { hostToken: 'host-token' },
     );
 
-    expect(screen.getByRole('button', { name: '管理入口' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '关闭房间' })).toBeInTheDocument();
+    const actions = screen.getAllByRole('button', { name: '消息管理' });
+    expect(actions).toHaveLength(2);
     expect(screen.queryByRole('button', { name: '删除条目' })).toBeNull();
-
-    await user.click(screen.getByRole('button', { name: '管理入口' }));
-    expect(screen.getAllByRole('button', { name: '删除条目' })).toHaveLength(2);
-    expect(screen.getByRole('button', { name: '关闭房间' })).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: '管理入口' }));
+    await user.click(actions[1]);
+    expect(screen.getAllByRole('button', { name: '删除条目' })).toHaveLength(1);
+    await user.keyboard('{Escape}');
+    expect(actions[1]).toHaveFocus();
     expect(screen.queryByRole('button', { name: '删除条目' })).toBeNull();
     expect(screen.getByRole('button', { name: '关闭房间' })).toBeInTheDocument();
     expect(api.deleteEntry).not.toHaveBeenCalled();
@@ -691,10 +699,10 @@ describe('RoomScreen creator management and deletion', () => {
       resolveDelete = resolve;
     });
     api.deleteEntry.mockReturnValueOnce(pendingDelete);
-    await user.click(screen.getByRole('button', { name: '管理入口' }));
-    const deleteButtons = screen.getAllByRole('button', { name: '删除条目' });
+    const first = screen.getAllByRole('button', { name: '消息管理' })[0];
 
-    await user.click(deleteButtons[0]);
+    await user.click(first);
+    await user.click(screen.getByRole('button', { name: '删除条目' }));
     expect(api.deleteEntry).not.toHaveBeenCalled();
     expect(
       screen.getByRole('alertdialog', { name: '确认删除条目' }),
@@ -703,7 +711,8 @@ describe('RoomScreen creator management and deletion', () => {
     expect(api.deleteEntry).not.toHaveBeenCalled();
     expect(screen.getByText('delete me')).toBeInTheDocument();
 
-    await user.click(deleteButtons[0]);
+    await user.click(first);
+    await user.click(screen.getByRole('button', { name: '删除条目' }));
     const confirmButton = screen.getByRole('button', { name: '确认删除' });
     await user.click(confirmButton);
     expect(api.deleteEntry).toHaveBeenCalledWith('host-token', 'e_delete');
@@ -733,7 +742,7 @@ describe('RoomScreen creator management and deletion', () => {
         new RoomCrateError({ kind: 'network', message: 'offline' }),
       )
       .mockResolvedValueOnce(undefined);
-    await user.click(screen.getByRole('button', { name: '管理入口' }));
+    await user.click(screen.getByRole('button', { name: '消息管理' }));
     await user.click(screen.getByRole('button', { name: '删除条目' }));
     await user.click(screen.getByRole('button', { name: '确认删除' }));
 
@@ -752,7 +761,7 @@ describe('RoomScreen creator management and deletion', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('clears a pending delete failure when management is closed while keeping close-room access', async () => {
+  it('clears a pending delete failure when deletion is cancelled while keeping close-room access', async () => {
     const user = userEvent.setup();
     const { api } = setup(
       snapshotWith([textEntry('e_delete', 1, 'delete me')]),
@@ -761,12 +770,12 @@ describe('RoomScreen creator management and deletion', () => {
     api.deleteEntry.mockRejectedValue(
       new RoomCrateError({ kind: 'network', message: 'offline' }),
     );
-    await user.click(screen.getByRole('button', { name: '管理入口' }));
+    await user.click(screen.getByRole('button', { name: '消息管理' }));
     await user.click(screen.getByRole('button', { name: '删除条目' }));
     await user.click(screen.getByRole('button', { name: '确认删除' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/网络异常/);
 
-    await user.click(screen.getByRole('button', { name: '管理入口' }));
+    await user.click(screen.getByRole('button', { name: '取消删除' }));
 
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByRole('alertdialog')).toBeNull();
@@ -781,7 +790,7 @@ describe('RoomScreen creator management and deletion', () => {
       { hostToken: 'host-token' },
     );
     api.deleteEntry.mockRejectedValue(apiError('entry_not_found', 404));
-    await user.click(screen.getByRole('button', { name: '管理入口' }));
+    await user.click(screen.getByRole('button', { name: '消息管理' }));
     await user.click(screen.getByRole('button', { name: '删除条目' }));
     await user.click(screen.getByRole('button', { name: '确认删除' }));
 
@@ -801,12 +810,12 @@ describe('RoomScreen creator management and deletion', () => {
     );
     api.deleteEntry.mockRejectedValue(apiError('invalid_host_token', 403));
     api.sendText.mockResolvedValue(textEntry('e_new', 2, 'still works'));
-    await user.click(screen.getByRole('button', { name: '管理入口' }));
+    await user.click(screen.getByRole('button', { name: '消息管理' }));
     await user.click(screen.getByRole('button', { name: '删除条目' }));
     await user.click(screen.getByRole('button', { name: '确认删除' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/管理凭证无效/);
-    expect(screen.queryByRole('button', { name: '管理入口' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '消息管理' })).toBeNull();
     expect(screen.queryByRole('button', { name: '关闭房间' })).toBeNull();
     expect(screen.queryByRole('button', { name: '删除条目' })).toBeNull();
     expect(screen.queryByRole('alertdialog')).toBeNull();
@@ -850,7 +859,7 @@ describe('RoomScreen creator close-room flow', () => {
     expect(api.closeRoom).toHaveBeenCalledTimes(1);
     expect(onClosed).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('alertdialog')).toBeNull();
-    expect(screen.queryByRole('button', { name: '管理入口' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '消息管理' })).toBeNull();
     expect(screen.queryByRole('button', { name: '关闭房间' })).toBeNull();
     expect(screen.getByLabelText('文本内容')).toBeDisabled();
   });
@@ -897,7 +906,7 @@ describe('RoomScreen creator close-room flow', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/管理凭证无效/);
     expect(onClosed).not.toHaveBeenCalled();
     expect(screen.getByText('still here')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '管理入口' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '消息管理' })).toBeNull();
     expect(screen.queryByRole('button', { name: '关闭房间' })).toBeNull();
     expect(screen.getByLabelText('文本内容')).toBeEnabled();
     expect(screen.getByLabelText('选择文件上传')).toBeEnabled();

@@ -149,7 +149,7 @@ test.describe('RoomCrate browser flows', () => {
     await expect(
       page.getByRole('region', { name: '房间', exact: true }),
     ).toBeVisible();
-    await expect(page.getByRole('button', { name: '管理入口' })).toBeVisible();
+    await expect(page.getByText('房主', { exact: false })).toBeVisible();
     await expect(page.getByRole('button', { name: '关闭房间' })).toBeVisible();
     expect(backend.snapshotRequests).toHaveLength(0);
 
@@ -225,7 +225,7 @@ test.describe('RoomCrate browser flows', () => {
     expect(downloadGet?.contentType).toBe('image/png');
     expect(downloadGet?.disposition).toMatch(/^inline/);
 
-    await page.getByRole('button', { name: '管理入口' }).click();
+    await textRow.locator('p').click({ button: 'right' });
     const deleteTextButton = textRow.getByRole('button', {
       name: '删除条目',
     });
@@ -267,7 +267,7 @@ test.describe('RoomCrate browser flows', () => {
       page.getByRole('region', { name: '房间', exact: true }),
     ).toBeVisible();
     await expect(page.getByText('initial entry')).toBeVisible();
-    await expect(page.getByRole('button', { name: '管理入口' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '消息管理' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: '关闭房间' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: '删除条目' })).toHaveCount(0);
 
@@ -350,7 +350,7 @@ test.describe('RoomCrate browser flows', () => {
     await expect(
       page.getByRole('region', { name: '房间', exact: true }),
     ).toBeVisible();
-    await expect(page.getByRole('button', { name: '管理入口' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '消息管理' })).toBeVisible();
     await expect(page.getByText('before tamper')).toBeVisible();
 
     await page.evaluate((code) => {
@@ -371,14 +371,14 @@ test.describe('RoomCrate browser flows', () => {
     await expect(
       page.getByRole('region', { name: '房间', exact: true }),
     ).toBeVisible();
-    await page.getByRole('button', { name: '管理入口' }).click();
+    await page.getByRole('button', { name: '消息管理' }).click();
     await page.getByRole('button', { name: '删除条目' }).click();
     await page.getByRole('button', { name: '确认删除' }).click();
 
     await expect(
       page.getByRole('alert').filter({ hasText: '管理凭证无效' }),
     ).toBeVisible();
-    await expect(page.getByRole('button', { name: '管理入口' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '消息管理' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: '关闭房间' })).toHaveCount(0);
     await expect(page.getByText('before tamper')).toBeVisible();
     await expect(page.getByLabel('文本内容')).toBeEnabled();
@@ -402,7 +402,7 @@ test.describe('RoomCrate browser flows', () => {
     await expect(
       page.getByRole('alert').filter({ hasText: '管理凭证无效' }),
     ).toBeVisible();
-    await expect(page.getByRole('button', { name: '管理入口' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '消息管理' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: '关闭房间' })).toHaveCount(0);
     await expect(entries.getByText('after invalid token')).toBeVisible();
     await expect(page.getByLabel('文本内容')).toBeEnabled();
@@ -447,7 +447,7 @@ test.describe('RoomCrate browser flows', () => {
       ).toBeVisible();
       await expect(memberPage.getByText('shared before close')).toBeVisible();
       await expect(
-        memberPage.getByRole('button', { name: '管理入口' }),
+        memberPage.getByRole('button', { name: '消息管理' }),
       ).toHaveCount(0);
       await expect(
         memberPage.getByRole('button', { name: '关闭房间' }),

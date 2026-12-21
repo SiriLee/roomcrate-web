@@ -62,6 +62,7 @@ export function TextComposer({ disabled, onSend }: TextComposerProps) {
       <label htmlFor="room-text-input">文本内容</label>
       <textarea
         id="room-text-input"
+        rows={1}
         placeholder="发送消息，Shift + Enter 换行"
         enterKeyHint="send"
         onKeyDown={(event) => {
