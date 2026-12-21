@@ -31,6 +31,10 @@ test('mobile preferences, scroll position and portable history', async ({ page }
   await jump.click();
   await expect(page.getByText('新消息')).toBeInViewport();
   expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(375);
+  await button('房间菜单').click();
+  await page.keyboard.press('Escape');
+  await expect(button('导出记录')).toBeHidden();
+  await button('房间菜单').click();
   const download = page.waitForEvent('download');
   await button('导出记录').click();
   const data = JSON.parse(await readFile(await (await download).path(), 'utf8'));

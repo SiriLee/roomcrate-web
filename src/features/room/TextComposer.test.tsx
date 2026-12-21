@@ -43,6 +43,20 @@ function setup(onSend: (text: string) => Promise<OperationResult<TextEntry>>) {
 }
 
 describe('TextComposer', () => {
+  it('sends on Enter, preserving Shift+Enter line breaks and IME selection', async () => {
+    const user = userEvent.setup();
+    const send = vi.fn().mockResolvedValue({ ok: true, value: sentEntry });
+    const { textarea } = setup(send);
+    await user.type(textarea, '第一行{Shift>}{Enter}{/Shift}第二行');
+    fireEvent.keyDown(textarea, { key: 'Enter', isComposing: true });
+    fireEvent.keyDown(textarea, { key: 'Enter', keyCode: 229 });
+    fireEvent.keyDown(textarea, { key: 'Enter', repeat: true });
+    expect(send).not.toHaveBeenCalled();
+    await user.keyboard('{Enter}');
+    expect(send).toHaveBeenCalledExactlyOnceWith('第一行\n第二行');
+    expect(textarea).toHaveValue('');
+  });
+
   it('sends raw text without trimming, disables submit while pending, and clears on success', async () => {
     const user = userEvent.setup();
     let resolve!: (value: OperationResult<TextEntry>) => void;

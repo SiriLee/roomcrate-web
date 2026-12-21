@@ -8,6 +8,7 @@ import {
 import { normalizeSenderLabel } from '../../domain/entries';
 import { formatDateTime } from '../../domain/format';
 import { formatHistory } from '../../domain/history';
+import { RoomSidebar } from './RoomSidebar';
 import { Timeline } from './Timeline';
 import type { Entry, RoomSnapshot } from '../../domain/types';
 import type { AppServices } from '../../services';
@@ -152,117 +153,126 @@ export function RoomScreen(props: RoomScreenProps) {
 
   return (
     <section className="room" aria-label="房间">
-      {notice !== null && <p role="status">{notice}</p>}
-      <header>
+      <RoomSidebar>
         {props.onBack && (
           <button disabled={uploadQueue.busy || deleting} onClick={props.onBack}>
             ← 首页
           </button>
         )}
-        <code>{inviteCode}</code>
-        <small>{canManage ? '房主' : '成员'} · {formatDateTime(initialSnapshot.room.expiresAt)} 到期</small>
-        <button
-          type="button"
-          onClick={() => void copyInviteCode()}
-        >
-          复制邀请码
-        </button>
-        <button
-          type="button"
-          disabled={state.refreshing || state.unavailable}
-          onClick={() => void controller.refresh()}
-        >
-          刷新
-        </button>
-        <button disabled={!state.entries.length} onClick={() =>
-          services.browser.downloadBlob(
-            new Blob([formatHistory(state.entries)], { type: 'application/json' }),
-            'roomcrate-' + new Date().toISOString().slice(0, 10) + '.json',
-          )
-        }>导出记录</button>
-        <button type="button" onClick={props.onLeaveLocal}>
-          离开并忘记房间
-        </button>
-        {canManage && (
-          <>
+        <div className="room-details">
+          <small>邀请码</small>
+          <code>{inviteCode}</code>
+          <small>{formatDateTime(initialSnapshot.room.expiresAt)} 到期</small>
+          <button onClick={() => void copyInviteCode()}>复制邀请码</button>
+          {copyStatus !== null && <p role="status">{copyStatus}</p>}
+        </div>
+        <div className="room-tools">
+          <small>房间工具</small>
+          <button disabled={!state.entries.length} onClick={() =>
+            services.browser.downloadBlob(
+              new Blob([formatHistory(state.entries)], { type: 'application/json' }),
+              'roomcrate-' + new Date().toISOString().slice(0, 10) + '.json',
+            )
+          }>导出记录</button>
+          {canManage && (
             <button
-              type="button"
               disabled={deleting}
               aria-pressed={managementOpen}
-              onClick={toggleManagement}
+              onClick={event => {
+                toggleManagement();
+                event.currentTarget.closest('dialog')?.close();
+              }}
             >
               管理入口
             </button>
-            <HostControls
-              disabled={!canManage || deleting}
-              onClose={handleCloseRoom}
-            />
-          </>
+          )}
+        </div>
+        <div className="room-exit">
+          <button onClick={props.onLeaveLocal}>离开并忘记房间</button>
+          {canManage && (
+            <HostControls disabled={deleting} onClose={handleCloseRoom} />
+          )}
+        </div>
+      </RoomSidebar>
+      <div className="conversation">
+        <header>
+          <h2>房间会话</h2>
+          <span className="role">{canManage ? '房主' : '成员'}</span>
+          <button
+            disabled={state.refreshing || state.unavailable}
+            onClick={() => void controller.refresh()}
+          >
+            刷新
+          </button>
+        </header>
+        {deletionControlsVisible && (
+          <button className="manage-done" disabled={deleting} onClick={toggleManagement}>
+            结束管理
+          </button>
         )}
-      </header>
+        {notice !== null && <p role="status">{notice}</p>}
+        {roomError !== null && <p role="alert">{roomError}</p>}
+        {actionNotice !== null && !state.unavailable && (
+          <p role="alert">{actionNotice}</p>
+        )}
+        {state.hostInvalid && (
+          <p role="alert">管理凭证无效，已隐藏全部管理操作。</p>
+        )}
 
-      {copyStatus !== null && <p role="status">{copyStatus}</p>}
-      {roomError !== null && <p role="alert">{roomError}</p>}
-      {actionNotice !== null && !state.unavailable && (
-        <p role="alert">{actionNotice}</p>
-      )}
-      {state.hostInvalid && (
-        <p role="alert">管理凭证无效，已隐藏全部管理操作。</p>
-      )}
+        {canManage && pendingDelete !== null && (
+          <section role="alertdialog" aria-label="确认删除条目">
+            <p>删除后不可恢复。确认删除这条内容吗？</p>
+            {deleting && <p role="status">正在删除……</p>}
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={() => void confirmDelete()}
+            >
+              确认删除
+            </button>
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={cancelDelete}
+            >
+              取消删除
+            </button>
+          </section>
+        )}
 
-      {canManage && pendingDelete !== null && (
-        <section role="alertdialog" aria-label="确认删除条目">
-          <p>删除后不可恢复。确认删除这条内容吗？</p>
-          {deleting && <p role="status">正在删除……</p>}
-          <button
-            type="button"
-            disabled={deleting}
-            onClick={() => void confirmDelete()}
-          >
-            确认删除
-          </button>
-          <button
-            type="button"
-            disabled={deleting}
-            onClick={cancelDelete}
-          >
-            取消删除
-          </button>
-        </section>
-      )}
-
-      <Timeline>
-        {!state.entries.length && <p className="empty">还没有内容，发送文字或上传文件开始分享。</p>}
-        <EntryList
-          entries={state.entries}
-          inviteCode={inviteCode}
-          config={services.config}
-          canManage={deletionControlsVisible}
-          onDelete={
-            deletionControlsVisible ? (entry) => requestDelete(entry) : undefined
-          }
+        <Timeline>
+          {!state.entries.length && <p className="empty">还没有内容，发送文字或上传文件开始分享。</p>}
+          <EntryList
+            entries={state.entries}
+            inviteCode={inviteCode}
+            config={services.config}
+            canManage={deletionControlsVisible}
+            onDelete={
+              deletionControlsVisible ? (entry) => requestDelete(entry) : undefined
+            }
+            disabled={actionsDisabled}
+            onDownload={(entry) => {
+              setActionNotice(null);
+              return controller.downloadFile(entry);
+            }}
+            onNotice={setActionNotice}
+            browser={services.browser}
+          />
+        </Timeline>
+        <FileUploader
           disabled={actionsDisabled}
-          onDownload={(entry) => {
-            setActionNotice(null);
-            return controller.downloadFile(entry);
-          }}
-          onNotice={setActionNotice}
-          browser={services.browser}
+          queue={uploadQueue}
         />
-      </Timeline>
-      <FileUploader
-        disabled={actionsDisabled}
-        queue={uploadQueue}
-      />
-      <TextComposer
-        disabled={actionsDisabled}
-        onSend={(text) =>
-          controller.sendText(
-            text,
-            normalizeSenderLabel(services.storage.getSenderLabel()),
-          )
-        }
-      />
+        <TextComposer
+          disabled={actionsDisabled}
+          onSend={(text) =>
+            controller.sendText(
+              text,
+              normalizeSenderLabel(services.storage.getSenderLabel()),
+            )
+          }
+        />
+      </div>
     </section>
   );
 }

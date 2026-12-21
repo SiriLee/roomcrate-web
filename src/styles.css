@@ -3,11 +3,11 @@ body, h1, h2, ol, ul { margin: 0 }
 body { font: 15px/1.6 system-ui, "Microsoft YaHei", sans-serif }
 .app {
   color-scheme: light dark;
-  --surface: light-dark(#fff, #212124);
-  --base: light-dark(#f7f7f5, #161618);
+  --surface: light-dark(#f3f1eb, #212124);
+  --base: light-dark(#e6e4dd, #161618);
   --ink: light-dark(#222226, #f3f3f3);
-  --muted: light-dark(#64646d, #b7b7c0);
-  --line: light-dark(#dedee1, #424247);
+  --muted: light-dark(#595961, #b7b7c0);
+  --line: light-dark(#d0cec6, #424247);
   --tint: color-mix(in srgb, var(--accent) 10%, var(--surface));
   background: var(--base);
   color: var(--ink);
@@ -105,11 +105,59 @@ ul, ol { list-style: none; padding: 0 }
 .created div { margin: 14px 0 }
 .created input { flex: 1 1 120px }
 .created > button { margin: 8px 8px 0 0 }
-.room { max-width: 1000px; margin: auto; padding: 18px; display: flex; flex-direction: column; gap: 12px; min-height: calc(100dvh - 104px) }
-.room header { gap: 6px }
-.room header button { font-size: 13px; padding: 7px 10px }
-.room small { margin-right: auto }
-code { font-size: 19px; font-weight: bold; letter-spacing: 2px }
+.room {
+  position: relative;
+  max-width: 1360px;
+  margin: auto;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 244px minmax(0, 1fr);
+  min-height: calc(100dvh - 104px);
+}
+.sidebar, .conversation { padding: 20px; min-width: 0 }
+aside.sidebar, dialog.sidebar[open], .conversation {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+aside.sidebar {
+  border-right: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 60%, var(--base));
+  border-radius: 24px 0 0 24px;
+}
+.sidebar button { background: transparent; border-color: transparent; text-align: left }
+.sidebar button:hover, .sidebar button[aria-pressed="true"] {
+  background: var(--tint);
+  color: var(--accent);
+}
+.sidebar > button { align-self: flex-start }
+.room-details, .room-tools, .room-exit {
+  display: grid;
+  gap: 5px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.sidebar small { padding: 0 12px }
+code { font-size: 24px; font-weight: bold; letter-spacing: 3px; padding-left: 12px }
+.room-details button { color: var(--accent); background: var(--tint); text-align: center; margin: 8px 0 }
+.room-exit { margin-top: auto }
+.room-exit > div > button { color: light-dark(#a43434, #ffa49d); width: 100% }
+.conversation header button { margin-left: auto; padding: 8px 15px }
+.role { background: var(--tint); color: var(--accent); border-radius: 8px; font-size: 12px; padding: 2px 8px }
+.manage-done { color: var(--accent); background: var(--tint) }
+.menu-toggle { position: absolute; top: 12px; left: 12px; padding: 9px; display: flex }
+dialog.sidebar {
+  margin: 0;
+  width: min(300px, 88vw);
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 0 20px 20px 0;
+}
+@media (max-width: 800px) {
+  .room { grid-template-columns: minmax(0, 1fr) }
+  .conversation { padding: 12px; gap: 8px }
+  .conversation header { padding-left: 50px }
+}
 .timeline { position: relative; flex: 1 0 220px }
 .scroll { position: absolute; inset: 0; overflow-y: auto; background: var(--base); border-radius: 15px; padding: 14px }
 .timeline > button { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); box-shadow: 0 2px 12px #0002 }
@@ -129,9 +177,7 @@ ol img { max-width: 100%; max-height: 32vh }
 @media (max-width: 620px) {
   .topbar { height: 66px }
   .home { margin-top: 5vh }
-  .room { padding: 10px; gap: 8px; min-height: calc(100dvh - 86px) }
-  .room header button { padding: 6px 8px }
-  .room small { font-size: 11px }
+  .room { min-height: calc(100dvh - 86px) }
   .scroll { padding: 8px }
   .identity input { flex-basis: 140px }
 }
