@@ -169,7 +169,7 @@ dialog.sidebar {
 .scroll ol { display: grid; gap: 2px }
 .scroll li {
   display: grid;
-  grid-template-columns: clamp(132px, 12vw, 180px) minmax(0, 1fr) 32px;
+  grid-template-columns: clamp(132px, 12vw, 180px) minmax(0, 1fr) 68px;
   align-items: start;
   gap: 12px;
   border-radius: 8px;
@@ -203,9 +203,23 @@ dialog.sidebar {
 [data-tone="7"] { color: light-dark(#943929, #ffa294) }
 .room p:not(.empty) { margin: 4px 0 }
 .room .scroll li > p:not(.empty) { margin: 2px 0; font-size: 16px }
-.more { border: 0; padding: 0; background: transparent; font-size: 18px; color: var(--muted) }
+.more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 28px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.more span { font-size: 16px; line-height: 1 }
 @media (min-width: 801px) and (hover: hover) and (pointer: fine) {
-  li:not(:hover):not(:focus-within) .more { opacity: 0 }
+  li:not(:hover):not(:focus-within) .more span { opacity: 0 }
 }
 .message-details {
   position: fixed;
@@ -254,11 +268,12 @@ ol img { max-width: 100%; max-height: 24vh; border-radius: 8px }
   .topbar { height: 66px }
   .home { margin-top: 5vh }
   .room { min-height: calc(100dvh - 72px) }
-  .scroll li { grid-template-columns: 104px minmax(0, 1fr) 32px; gap: 6px; padding: 2px 0 }
+  .scroll li { grid-template-columns: 104px minmax(0, 1fr) 49px; gap: 6px; padding: 2px 0 }
   .sender { gap: 2px; padding-right: 4px; font-size: 13px }
   .sender > span { font-size: 14px }
   .uploader > div { display: none }
-  .more { min-height: 32px }
+  .more { min-height: 32px; font-size: 11px; gap: 2px }
+  .more span { font-size: 13px }
   .room .conversation { padding: 10px }
   .scroll { padding: 8px }
   .identity input { flex-basis: 140px }

@@ -334,10 +334,14 @@ describe('RoomScreen safe entry rendering', () => {
     expect(screen.getByText(/^设备 /)).toBeInTheDocument();
     expect(screen.getByText('1.5 KiB')).toBeInTheDocument();
     expect(screen.getByText('Bob')).toBeInTheDocument();
-    expect(container.querySelector('time')).toBeNull();
+    const times = container.querySelectorAll('.more time');
+    expect(times).toHaveLength(2);
+    for (const time of times) {
+      expect(time.textContent).toMatch(/^\d{2}:\d{2}$/);
+    }
     fireEvent.contextMenu(textElement);
     expect(screen.getByText('192.168.1.10')).toBeInTheDocument();
-    expect(container.querySelector('time')).toHaveAttribute('dateTime');
+    expect(container.querySelector('.message-details time')).toHaveAttribute('dateTime');
   });
 });
 

@@ -1,7 +1,7 @@
 import { avatars } from '../../platform/appearance';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { buildPreviewUrl, type RuntimeConfig } from '../../app-config';
-import { formatDateTime } from '../../domain/format';
+import { formatDateTime, formatMessageTime } from '../../domain/format';
 import type { Entry, FileEntry } from '../../domain/types';
 import type { BrowserActions } from '../../platform/browser-actions';
 import { FileCard } from './FileCard';
@@ -99,6 +99,7 @@ export function EntryList({
       {entries.map(entry => {
         const { name } = sender(entry);
         const open = anchor?.id === entry.id;
+        const time = formatMessageTime(entry.createdAt);
         return (
           <li key={entry.id} onContextMenu={event => {
             if (window.getSelection()?.toString() || event.target instanceof HTMLImageElement) return;
@@ -126,12 +127,16 @@ export function EntryList({
               />
             )}
             <button className="more" aria-label={canManage ? '消息管理' : '消息详情'}
+              aria-description={`发送时间 ${time}`}
               onMouseDown={event => { if (open) event.preventDefault(); }}
               aria-expanded={open} onClick={event => {
                 const trigger = event.currentTarget;
                 const { right, bottom } = trigger.getBoundingClientRect();
                 setAnchor(open ? null : { id: entry.id, x: right - 220, y: bottom, trigger });
-              }}>⋯</button>
+              }}>
+              <time dateTime={entry.createdAt}>{time}</time>
+              <span aria-hidden="true">⋯</span>
+            </button>
             {open && <MessageDetails entry={entry} anchor={anchor}
               onDelete={canManage && !disabled ? onDelete : undefined}
               dismiss={() => setAnchor(null)} />}
