@@ -44,7 +44,7 @@ export function FileUploader({ disabled, queue }: FileUploaderProps) {
   }
 
   return (
-    <section aria-label="文件上传">
+    <section className="uploader" aria-label="文件上传">
       <label htmlFor="room-file-upload">选择文件上传</label>
       <input
         id="room-file-upload"

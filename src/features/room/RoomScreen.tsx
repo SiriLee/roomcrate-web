@@ -6,6 +6,9 @@ import {
   isRoomUnavailable,
 } from '../../api/errors';
 import { normalizeSenderLabel } from '../../domain/entries';
+import { formatDateTime } from '../../domain/format';
+import { formatHistory } from '../../domain/history';
+import { Timeline } from './Timeline';
 import type { Entry, RoomSnapshot } from '../../domain/types';
 import type { AppServices } from '../../services';
 import { EntryList } from './EntryList';
@@ -26,6 +29,7 @@ export interface RoomScreenProps {
   initialSnapshot: RoomSnapshot;
   notice: string | null;
   services: AppServices;
+  onBack?(): void;
   onLeaveLocal(): void;
   onClosed(): void;
 }
@@ -147,10 +151,16 @@ export function RoomScreen(props: RoomScreenProps) {
   const deletionControlsVisible = canManage && managementOpen;
 
   return (
-    <section aria-label="房间">
+    <section className="room" aria-label="房间">
       {notice !== null && <p role="status">{notice}</p>}
       <header>
+        {props.onBack && (
+          <button disabled={uploadQueue.busy || deleting} onClick={props.onBack}>
+            ← 首页
+          </button>
+        )}
         <code>{inviteCode}</code>
+        <small>{canManage ? '房主' : '成员'} · {formatDateTime(initialSnapshot.room.expiresAt)} 到期</small>
         <button
           type="button"
           onClick={() => void copyInviteCode()}
@@ -164,6 +174,12 @@ export function RoomScreen(props: RoomScreenProps) {
         >
           刷新
         </button>
+        <button disabled={!state.entries.length} onClick={() =>
+          services.browser.downloadBlob(
+            new Blob([formatHistory(state.entries)], { type: 'application/json' }),
+            'roomcrate-' + new Date().toISOString().slice(0, 10) + '.json',
+          )
+        }>导出记录</button>
         <button type="button" onClick={props.onLeaveLocal}>
           离开并忘记房间
         </button>
@@ -172,6 +188,7 @@ export function RoomScreen(props: RoomScreenProps) {
             <button
               type="button"
               disabled={deleting}
+              aria-pressed={managementOpen}
               onClick={toggleManagement}
             >
               管理入口
@@ -214,22 +231,25 @@ export function RoomScreen(props: RoomScreenProps) {
         </section>
       )}
 
-      <EntryList
-        entries={state.entries}
-        inviteCode={inviteCode}
-        config={services.config}
-        canManage={deletionControlsVisible}
-        onDelete={
-          deletionControlsVisible ? (entry) => requestDelete(entry) : undefined
-        }
-        disabled={actionsDisabled}
-        onDownload={(entry) => {
-          setActionNotice(null);
-          return controller.downloadFile(entry);
-        }}
-        onNotice={setActionNotice}
-        browser={services.browser}
-      />
+      <Timeline>
+        {!state.entries.length && <p className="empty">还没有内容，发送文字或上传文件开始分享。</p>}
+        <EntryList
+          entries={state.entries}
+          inviteCode={inviteCode}
+          config={services.config}
+          canManage={deletionControlsVisible}
+          onDelete={
+            deletionControlsVisible ? (entry) => requestDelete(entry) : undefined
+          }
+          disabled={actionsDisabled}
+          onDownload={(entry) => {
+            setActionNotice(null);
+            return controller.downloadFile(entry);
+          }}
+          onNotice={setActionNotice}
+          browser={services.browser}
+        />
+      </Timeline>
       <FileUploader
         disabled={actionsDisabled}
         queue={uploadQueue}

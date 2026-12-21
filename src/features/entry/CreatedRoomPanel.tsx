@@ -49,7 +49,7 @@ export function CreatedRoomPanel({
   }
 
   return (
-    <section aria-label="房间已创建">
+    <section className="created" aria-label="房间已创建">
       <h2>房间已创建</h2>
       <p>请妥善保存管理 token，不要发给其他成员。</p>
       {!storageOk && (
