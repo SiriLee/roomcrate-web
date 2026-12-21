@@ -2,14 +2,49 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { createBrowserActions } from './browser-actions';
 
+function createLegacyCopyEnv(options: {
+  copyResult?: boolean;
+  throwOnExec?: boolean;
+} = {}) {
+  const area = {
+    value: '',
+    style: {},
+    setAttribute: vi.fn(),
+    focus: vi.fn(),
+    select: vi.fn(),
+    setSelectionRange: vi.fn(),
+    remove: vi.fn(),
+  } as unknown as HTMLTextAreaElement;
+  const previousFocus = { focus: vi.fn() };
+  const appendChild = vi.fn((node: HTMLTextAreaElement) => node);
+  const execCommand = vi.fn(() => {
+    if (options.throwOnExec) {
+      throw new Error('execCommand blocked');
+    }
+    return options.copyResult ?? true;
+  });
+  const documentRef = {
+    activeElement: previousFocus,
+    body: { appendChild },
+    createElement: vi.fn(() => area),
+    execCommand,
+  } as unknown as Document;
+  return { area, previousFocus, appendChild, execCommand, documentRef };
+}
+
 describe('BrowserActions.copyText', () => {
   it('returns true only after navigator.clipboard.writeText resolves', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     const navigator = { clipboard: { writeText } } as unknown as Navigator;
-    const actions = createBrowserActions({ navigator });
+    const legacy = createLegacyCopyEnv();
+    const actions = createBrowserActions({
+      navigator,
+      document: legacy.documentRef,
+    });
 
     await expect(actions.copyText('K7Q2M9')).resolves.toBe(true);
     expect(writeText).toHaveBeenCalledWith('K7Q2M9');
+    expect(legacy.execCommand).not.toHaveBeenCalled();
   });
 
   it('returns false when clipboard is missing or writeText rejects', async () => {
@@ -37,6 +72,68 @@ describe('BrowserActions.copyText', () => {
     const actions = createBrowserActions({ navigator });
 
     await expect(actions.copyText('token')).resolves.toBe(false);
+  });
+
+  it('falls back to execCommand copy when navigator.clipboard is unavailable', async () => {
+    const legacy = createLegacyCopyEnv();
+    const actions = createBrowserActions({
+      navigator: {} as Navigator,
+      document: legacy.documentRef,
+    });
+
+    await expect(actions.copyText('K7Q2M9')).resolves.toBe(true);
+
+    expect(legacy.execCommand).toHaveBeenCalledWith('copy');
+    expect(legacy.area.value).toBe('K7Q2M9');
+    expect(legacy.area.setAttribute).toHaveBeenCalledWith('readonly', '');
+    expect(legacy.appendChild).toHaveBeenCalledWith(legacy.area);
+    expect(legacy.area.focus).toHaveBeenCalledTimes(1);
+    expect(legacy.area.select).toHaveBeenCalledTimes(1);
+    expect(legacy.area.setSelectionRange).toHaveBeenCalledWith(0, 6);
+    expect(legacy.area.remove).toHaveBeenCalledTimes(1);
+    expect(legacy.previousFocus.focus).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to execCommand copy when navigator.clipboard.writeText rejects', async () => {
+    const legacy = createLegacyCopyEnv();
+    const navigator = {
+      clipboard: {
+        writeText: vi.fn().mockRejectedValue(new Error('denied')),
+      },
+    } as unknown as Navigator;
+    const actions = createBrowserActions({
+      navigator,
+      document: legacy.documentRef,
+    });
+
+    await expect(actions.copyText('host-token')).resolves.toBe(true);
+
+    expect(legacy.execCommand).toHaveBeenCalledWith('copy');
+    expect(legacy.area.value).toBe('host-token');
+    expect(legacy.area.remove).toHaveBeenCalledTimes(1);
+    expect(legacy.previousFocus.focus).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns false and cleans up when the legacy copy command fails or throws', async () => {
+    const failing = createLegacyCopyEnv({ copyResult: false });
+    const failingActions = createBrowserActions({
+      navigator: {} as Navigator,
+      document: failing.documentRef,
+    });
+    await expect(failingActions.copyText('token')).resolves.toBe(false);
+    expect(failing.execCommand).toHaveBeenCalledWith('copy');
+    expect(failing.area.remove).toHaveBeenCalledTimes(1);
+    expect(failing.previousFocus.focus).toHaveBeenCalledTimes(1);
+
+    const throwing = createLegacyCopyEnv({ throwOnExec: true });
+    const throwingActions = createBrowserActions({
+      navigator: {} as Navigator,
+      document: throwing.documentRef,
+    });
+    await expect(throwingActions.copyText('token')).resolves.toBe(false);
+    expect(throwing.execCommand).toHaveBeenCalledWith('copy');
+    expect(throwing.area.remove).toHaveBeenCalledTimes(1);
+    expect(throwing.previousFocus.focus).toHaveBeenCalledTimes(1);
   });
 });
 
