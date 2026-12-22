@@ -1,0 +1,280 @@
+* { box-sizing: border-box }
+body, h1, h2, ol, ul { margin: 0 }
+body { font: 15px/1.6 system-ui, "Microsoft YaHei", sans-serif }
+.app {
+  color-scheme: light dark;
+  --surface: light-dark(#f3f1eb, #212124);
+  --base: light-dark(#e6e4dd, #161618);
+  --ink: light-dark(#222226, #f3f3f3);
+  --muted: light-dark(#595961, #b7b7c0);
+  --line: light-dark(#d0cec6, #424247);
+  --tint: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  background: var(--base);
+  color: var(--ink);
+  min-height: 100dvh;
+  padding: 0 clamp(14px, 4vw, 64px) 20px;
+  overflow-wrap: anywhere;
+}
+[data-mode="dark"] { color-scheme: dark }
+[data-mode="light"] { color-scheme: light }
+[data-color="orange"] { --accent: light-dark(#bc490e, #ffa475) }
+[data-color="blue"] { --accent: light-dark(#245fce, #89baff) }
+[data-color="green"] { --accent: light-dark(#047561, #64d6b0) }
+[data-color="purple"] { --accent: light-dark(#7041c6, #bf9bff) }
+[data-color="rose"] { --accent: light-dark(#bd285b, #ff90b3) }
+[data-color="gray"] { --accent: light-dark(#41434b, #d4d5de) }
+button, input, textarea {
+  font: inherit;
+  font-size: 14px;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 9px 14px;
+  min-width: 0;
+  max-width: 100%;
+}
+button { cursor: pointer; font-weight: 550 }
+button:hover, button[aria-pressed="true"] { background: var(--tint); border-color: var(--accent); color: var(--accent) }
+button:disabled { opacity: .55; cursor: default }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+form button, .create button, .created > button:last-child {
+  color: light-dark(white, #171719);
+  background: var(--accent);
+  border-color: transparent;
+}
+form button:hover, .create button:hover, .created > button:last-child:hover { filter: brightness(.9) }
+header, .topbar strong, .topbar button, .saved li, form, .identity, .created div, .file-card, .uploader {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.topbar, dialog header { justify-content: space-between }
+.topbar { height: 80px }
+.topbar strong { font-size: 21px; letter-spacing: -.8px }
+.topbar svg, code { color: var(--accent) }
+.topbar button { border-radius: 24px; padding: 6px 14px }
+.topbar button span, fieldset button { font-size: 19px }
+h2 { font-size: 18px }
+small, .home header p, .empty { color: var(--muted) }
+[role="alert"], [role="alertdialog"] { color: light-dark(#ac2437, #ff9d9d) }
+[role="status"] { color: var(--accent) }
+dialog, .home, .room {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  box-shadow: 0 10px 36px #14141e08;
+  padding: clamp(18px, 4vw, 36px);
+}
+dialog { width: min(440px, 96vw) }
+dialog::backdrop { background: #10101866 }
+fieldset { border: 0; padding: 0; margin: 20px 0; display: flex; flex-wrap: wrap; gap: 6px }
+legend { padding: 0 0 8px }
+fieldset button { padding: 6px; flex: 1 }
+fieldset:first-of-type button { font-size: 14px }
+.swatch { display: block; margin: auto; background: var(--accent); width: 22px; height: 22px; border-radius: 50% }
+.home {
+  max-width: 500px;
+  margin: 10vh auto 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+.home header { display: block }
+h1 { font-size: clamp(26px, 4vw, 32px); letter-spacing: -.04em }
+.home header p { margin: 6px 0 10px; font-size: 14px }
+.create button { width: 100%; font-size: 16px; padding: 13px }
+.create button::before { content: "＋  " / "" }
+.visually-hidden, .home form label, .room form label, .uploader input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.home input, .room textarea { flex: 1; background: var(--base); font-size: 16px }
+.home form button { background: var(--tint); color: var(--accent); padding: 11px 14px }
+.identity, .saved { border-top: 1px solid var(--line); padding-top: 18px; font-size: 14px }
+.identity input { border: none; background: transparent; padding: 5px; font-size: 14px }
+.saved { order: 1 }
+ul, ol { list-style: none; padding: 0 }
+.saved li { margin-top: 12px }
+.saved li button:last-child { margin-left: auto }
+.created div { margin: 14px 0 }
+.created input { flex: 1 1 120px }
+.created > button { margin: 8px 8px 0 0 }
+.room {
+  position: relative;
+  max-width: 1900px;
+  margin: auto;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 244px minmax(0, 1fr);
+  min-height: calc(100dvh - 72px);
+}
+.sidebar, .conversation { padding: 14px; min-width: 0 }
+aside.sidebar, dialog.sidebar[open], .conversation {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+aside.sidebar {
+  border-right: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 60%, var(--base));
+  border-radius: 24px 0 0 24px;
+}
+.sidebar button { background: transparent; border-color: transparent; text-align: left }
+.sidebar button:hover, .sidebar button[aria-pressed="true"] {
+  background: var(--tint);
+  color: var(--accent);
+}
+.sidebar > button { align-self: flex-start }
+.room-details, .room-tools, .room-exit {
+  display: grid;
+  gap: 5px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.sidebar small { padding: 0 12px }
+code { font-size: 24px; font-weight: bold; letter-spacing: 3px; padding-left: 12px }
+.room-details button { color: var(--accent); background: var(--tint); text-align: center; margin: 8px 0 }
+.room-exit { margin-top: auto }
+.room-exit > div > button { color: light-dark(#a43434, #ffa49d); width: 100% }
+.conversation header button { margin-left: auto; padding: 8px 15px }
+.role { background: var(--tint); color: var(--accent); border-radius: 8px; font-size: 12px; padding: 2px 8px }
+.app:has(.room) { padding: 0 clamp(6px, 1.4vw, 26px) 10px }
+.app:has(.room) .topbar { height: 60px; max-width: 1900px; margin: auto }
+.room .conversation { gap: 8px; position: relative }
+.room .menu-toggle { z-index: 1 }
+.crown { font-size: 17px; color: light-dark(#905a00, #ffcf62) }
+.menu-toggle { position: absolute; top: 12px; left: 12px; padding: 9px; display: flex }
+dialog.sidebar {
+  margin: 0;
+  width: min(300px, 88vw);
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 0 20px 20px 0;
+}
+@media (max-width: 800px) {
+  .room { grid-template-columns: minmax(0, 1fr) }
+  .conversation { padding: 12px; gap: 8px }
+  .conversation header { padding-left: 50px }
+}
+.timeline { position: relative; flex: 1 0 220px }
+.scroll { position: absolute; inset: 0; overflow-y: auto; background: var(--base); border-radius: 15px; padding: 14px }
+.timeline > button { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); box-shadow: 0 2px 12px #0002 }
+.empty { text-align: center; margin-top: 70px }
+.scroll ol { display: grid; gap: 2px }
+.scroll li {
+  display: grid;
+  grid-template-columns: clamp(132px, 12vw, 180px) minmax(0, 1fr) 68px;
+  align-items: start;
+  gap: 12px;
+  border-radius: 8px;
+  line-height: 24px;
+  padding: 2px 4px;
+}
+.scroll li:hover, .scroll li:focus-within { background: var(--surface) }
+.sender {
+  display: flex;
+  align-items: center;
+  justify-content: end;
+  gap: 4px;
+  font-weight: 650;
+  text-align: right;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-right: 1px solid var(--line);
+  padding: 2px 12px 2px 0;
+}
+.sender bdi { overflow: hidden; text-overflow: ellipsis }
+.sender > span { flex-shrink: 0; font-size: 17px }
+[data-tone="0"] { color: light-dark(#2857a2, #90bcff) }
+[data-tone="1"] { color: light-dark(#9b344f, #ff99bc) }
+[data-tone="2"] { color: light-dark(#007064, #60d9c2) }
+[data-tone="3"] { color: light-dark(#704199, #caa7ff) }
+[data-tone="4"] { color: light-dark(#8e490e, #ffc081) }
+[data-tone="5"] { color: light-dark(#276421, #9bd98a) }
+[data-tone="6"] { color: light-dark(#006480, #6dd8fa) }
+[data-tone="7"] { color: light-dark(#943929, #ffa294) }
+.room p:not(.empty) { margin: 4px 0 }
+.room .scroll li > p:not(.empty) { margin: 2px 0; font-size: 16px }
+.more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 28px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.more span { font-size: 16px; line-height: 1 }
+@media (min-width: 801px) and (hover: hover) and (pointer: fine) {
+  li:not(:hover):not(:focus-within) .more span { opacity: 0 }
+}
+.message-details {
+  position: fixed;
+  z-index: 5;
+  width: min(220px, 94vw);
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 28px #0002;
+  border-radius: 14px;
+  display: grid;
+  font-size: 13px;
+  color: var(--muted);
+}
+.message-details button { margin-top: 8px; color: light-dark(#a43434, #ffa49d) }
+.file-card > div { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0 }
+.file-card > div span + span { color: var(--muted); font-size: 13px }
+.file-card button { padding: 3px 10px; color: var(--accent) }
+ol img { max-width: 100%; max-height: 24vh; border-radius: 8px }
+.composer { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+.composer form { flex: 1; min-width: 0 }
+.drop-overlay {
+  position: absolute;
+  inset: 6px;
+  border: 3px dashed var(--accent);
+  border-radius: 18px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  color: var(--accent);
+  font-size: clamp(18px, 3vw, 30px);
+  font-weight: 650;
+  pointer-events: none;
+  z-index: 6;
+}
+.uploader label { color: var(--accent); cursor: pointer; width: 42px; height: 42px; border-radius: 12px; background: var(--tint); display: grid; place-items: center }
+.uploader label::before { content: '＋' / ''; font-size: 22px }
+.uploader:has(ul) { flex-basis: 100% }
+.uploader:has(input:focus-visible) label { outline: 2px solid var(--accent) }
+.uploader > div { flex: 1; border: 1px dashed var(--line); text-align: center; border-radius: 10px; padding: 8px; color: var(--muted); font-size: 13px }
+.uploader ul { width: 100%; max-height: 14vh; overflow: auto }
+.uploader li span + span { margin-left: 10px }
+.room textarea { resize: vertical; min-height: 46px; max-height: 30vh; field-sizing: content }
+.room form p { width: 100% }
+@media (max-width: 620px) {
+  .topbar { height: 66px }
+  .home { margin-top: 5vh }
+  .room { min-height: calc(100dvh - 72px) }
+  .scroll li { grid-template-columns: 104px minmax(0, 1fr) 49px; gap: 6px; padding: 2px 0 }
+  .sender { gap: 2px; padding-right: 4px; font-size: 13px }
+  .sender > span { font-size: 14px }
+  .uploader > div { display: none }
+  .more { min-height: 32px; font-size: 11px; gap: 2px }
+  .more span { font-size: 13px }
+  .room .conversation { padding: 10px }
+  .scroll { padding: 8px }
+  .identity input { flex-basis: 140px }
+}

@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 
 import { errorMessage, RoomCrateError } from '../../api/errors';
 import { canPreviewInline } from '../../domain/entries';
-import { formatBytes, formatDateTime } from '../../domain/format';
+import { formatBytes } from '../../domain/format';
 import type { FileEntry } from '../../domain/types';
 import type { BrowserActions } from '../../platform/browser-actions';
 import type { OperationResult } from './useRoomController';
@@ -68,12 +68,7 @@ export function FileCard({
   }
 
   return (
-    <div>
-      <div>
-        <time dateTime={entry.createdAt}>{formatDateTime(entry.createdAt)}</time>
-        <span>{entry.sourceIp}</span>
-        {entry.senderLabel !== null && <span>{entry.senderLabel}</span>}
-      </div>
+    <div className="file-card">
 
       {previewable && !previewFailed && (
         <img

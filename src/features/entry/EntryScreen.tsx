@@ -220,7 +220,7 @@ export function EntryScreen({
   }
 
   return (
-    <section aria-label="房间入口">
+    <section aria-label="房间入口" className="home">
       {notice !== null && <p role="status">{notice}</p>}
 
       {createdRoom !== null ? (
@@ -232,13 +232,17 @@ export function EntryScreen({
         />
       ) : (
         <>
+          <header>
+            <h1>临时分享空间</h1>
+            <p>分享文字和文件，最长保留 24 小时。</p>
+          </header>
           {savedRooms.length > 0 && (
-            <section aria-label="本机保存的房间">
+            <section className="saved" aria-label="本机保存的房间">
               <h2>本机保存的房间</h2>
               <ul>
                 {savedRooms.map((room) => (
                   <li key={room.inviteCode}>
-                    <span>{room.inviteCode}</span>
+                    <span>{room.hostToken ? '房主' : '成员'}</span>
                     <button
                       type="button"
                       disabled={entryBlocked}
@@ -280,7 +284,7 @@ export function EntryScreen({
             </div>
           )}
 
-          <section aria-label="创建房间">
+          <section className="create" aria-label="创建房间">
             <button
               type="button"
               disabled={entryBlocked}
@@ -295,6 +299,9 @@ export function EntryScreen({
             <label htmlFor="entry-invite-code">邀请码</label>
             <input
               id="entry-invite-code"
+              placeholder="输入 6 位邀请码"
+              autoComplete="off"
+              spellCheck={false}
               value={entryCode}
               disabled={entryBlocked}
               onChange={(event) => setEntryCode(event.target.value)}
@@ -305,10 +312,11 @@ export function EntryScreen({
           </form>
           {entryError !== null && <p role="alert">{entryError}</p>}
 
-          <div>
+          <div className="identity">
             <label htmlFor="entry-sender-label">本机展示标识</label>
             <input
               id="entry-sender-label"
+              placeholder="可选，例如小林的电脑"
               value={senderLabel}
               onChange={(event) => changeSenderLabel(event.target.value)}
             />

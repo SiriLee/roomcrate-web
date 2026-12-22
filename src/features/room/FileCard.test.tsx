@@ -90,11 +90,7 @@ describe('FileCard preview and metadata', () => {
     expect(container.querySelectorAll('img')).toHaveLength(1);
     expect(screen.getByText('photo.png')).toBeInTheDocument();
     expect(screen.getByText('1.5 KiB')).toBeInTheDocument();
-    expect(screen.getByText('192.168.1.109')).toBeInTheDocument();
-    expect(screen.getByText('Alice')).toBeInTheDocument();
-    expect(screen.getByText((_, element) => {
-      return element?.tagName === 'TIME' && element.getAttribute('dateTime') === entry.createdAt;
-    })).toBeInTheDocument();
+    expect(screen.queryByText('192.168.1.109')).toBeNull();
     expect(onDownload).not.toHaveBeenCalled();
     expect(container.querySelector('iframe, object, embed')).toBeNull();
   });
@@ -162,7 +158,7 @@ describe('FileCard preview and metadata', () => {
     const retriedImage = screen.getByRole('img', { name: 'photo.png' });
     expect(retriedImage).toHaveAttribute('src', previewUrl);
     expect(screen.queryByText(/图片预览加载失败/)).toBeNull();
-    expect(screen.getByText('Bob')).toBeInTheDocument();
+    expect(screen.getByText('photo.png')).toBeInTheDocument();
   });
 
   it('retries the preview when only the preview URL changes', () => {

@@ -19,6 +19,17 @@ export function formatBytes(size: number): string {
   return `${rounded} ${BYTE_UNITS[unitIndex]}`;
 }
 
+const clock = new Intl.DateTimeFormat('zh-CN', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+export function formatMessageTime(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? '--:--' : clock.format(date);
+}
+
 export function formatDateTime(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {

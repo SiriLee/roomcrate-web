@@ -1,4 +1,5 @@
 import { useState, type JSX } from 'react';
+import { AppShell } from './AppShell';
 
 import {
   EntryScreen,
@@ -52,7 +53,7 @@ export function App({ services }: { services: AppServices }): JSX.Element {
 
   if (view.name === 'room') {
     return (
-      <main>
+      <AppShell>
         <RoomScreen
           key={view.inviteCode}
           inviteCode={view.inviteCode}
@@ -60,21 +61,22 @@ export function App({ services }: { services: AppServices }): JSX.Element {
           initialSnapshot={view.snapshot}
           notice={view.notice}
           services={services}
+          onBack={() => setView({ name: 'entry', notice: null })}
           onLeaveLocal={() => returnToEntry(view.inviteCode, 'leave')}
           onClosed={() => returnToEntry(view.inviteCode, 'closed')}
         />
-      </main>
+      </AppShell>
     );
   }
 
   return (
-    <main>
+    <AppShell>
       <EntryScreen
         services={services}
         notice={view.notice}
         onOpenRoom={openRoom}
         onDismissNotice={dismissEntryNotice}
       />
-    </main>
+    </AppShell>
   );
 }
