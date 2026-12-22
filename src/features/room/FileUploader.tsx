@@ -52,7 +52,7 @@ export function FileUploader({ disabled, queue }: FileUploaderProps) {
         if (files.length) void queue.addFiles(files);
       } else {
         data.dropEffect = allowed ? 'copy' : 'none';
-        setDragging(true);
+setDragging(Boolean(inside));
       }
     }
     function leave(event: DragEvent) {
