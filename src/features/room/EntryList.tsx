@@ -1,8 +1,10 @@
 import { avatars } from '../../platform/appearance';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { buildPreviewUrl, type RuntimeConfig } from '../../app-config';
+import type { RoomCrateError } from '../../api/errors';
 import { formatDateTime, formatMessageTime } from '../../domain/format';
 import type { Entry, FileEntry } from '../../domain/types';
+import { useT, type Translate } from '../../i18n';
 import type { BrowserActions } from '../../platform/browser-actions';
 import { FileCard } from './FileCard';
 import type { OperationResult } from './useRoomController';
@@ -16,24 +18,31 @@ export interface EntryListProps {
   onDelete?(entry: Entry): void;
   disabled: boolean;
   onDownload(entry: FileEntry): Promise<OperationResult<Blob>>;
-  onNotice(message: string): void;
+  onNotice(error: RoomCrateError): void;
   browser: BrowserActions;
 }
 
-function sender(entry: Entry) {
+function sender(entry: Entry, t: Translate) {
   const label = entry.senderLabel?.trim();
   let hash = 0;
   for (const char of label || entry.sourceIp) {
     hash = (Math.imul(hash, 31) + char.codePointAt(0)!) >>> 0;
   }
-  return { name: label || '设备 ' + (hash % 1000).toString().padStart(3, '0'), hash };
+  return {
+    name:
+      label ||
+      t('entryList.device', {
+        number: (hash % 1000).toString().padStart(3, '0'),
+      }),
+    hash,
+  };
 }
 
-function assignTones(entries: Entry[]) {
+function assignTones(entries: Entry[], t: Translate) {
   const tones = new Map<string, number>();
   const used = new Set<number>();
   for (const entry of entries) {
-    const { name, hash } = sender(entry);
+    const { name, hash } = sender(entry, t);
     if (tones.has(name)) continue;
     let tone = hash % 8;
     while (used.size < 8 && used.has(tone)) tone = (tone + 1) % 8;
@@ -51,6 +60,7 @@ function MessageDetails({ entry, anchor, onDelete, dismiss }: {
   onDelete?: (entry: Entry) => void;
   dismiss(): void;
 }) {
+  const { t, locale } = useT();
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const panel = ref.current!;
@@ -71,7 +81,7 @@ function MessageDetails({ entry, anchor, onDelete, dismiss }: {
   }, [anchor]);
 
   return (
-    <div className="message-details" ref={ref} role="group" aria-label="消息信息" tabIndex={-1}
+    <div className="message-details" ref={ref} role="group" aria-label={t('entryList.messageInfo')} tabIndex={-1}
       onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) dismiss();
       }}
@@ -81,11 +91,11 @@ function MessageDetails({ entry, anchor, onDelete, dismiss }: {
           anchor.trigger.focus({ preventScroll: true });
         }
       }}>
-      <strong>{sender(entry).name}</strong>
-      <time dateTime={entry.createdAt}>{formatDateTime(entry.createdAt)}</time>
+      <strong>{sender(entry, t).name}</strong>
+      <time dateTime={entry.createdAt}>{formatDateTime(entry.createdAt, locale)}</time>
       <span>{entry.sourceIp}</span>
       {onDelete && <button onMouseDown={event => event.preventDefault()}
-        onClick={() => { dismiss(); onDelete(entry); }}>删除条目</button>}
+        onClick={() => { dismiss(); onDelete(entry); }}>{t('entryList.delete')}</button>}
     </div>
   );
 }
@@ -93,15 +103,16 @@ function MessageDetails({ entry, anchor, onDelete, dismiss }: {
 export function EntryList({
   entries, localAvatars, inviteCode, config, canManage, onDelete, disabled, onDownload, onNotice, browser,
 }: EntryListProps) {
+  const { t, locale } = useT();
   const [anchor, setAnchor] = useState<Anchor | null>(null);
-  const tones = assignTones(entries);
+  const tones = assignTones(entries, t);
   return (
-    <ol aria-label="房间条目">
+    <ol aria-label={t('entryList.listAria')}>
       {entries.map(entry => {
-        const { name, hash } = sender(entry);
+        const { name, hash } = sender(entry, t);
         const localAvatar = localAvatars.get(entry.id);
         const open = anchor?.id === entry.id;
-        const time = formatMessageTime(entry.createdAt);
+        const time = formatMessageTime(entry.createdAt, locale);
         return (
           <li key={entry.id} onContextMenu={event => {
             if (window.getSelection()?.toString() || event.target instanceof HTMLImageElement) return;
@@ -112,7 +123,7 @@ export function EntryList({
             <div className="sender" data-tone={tones.get(name)} title={name}>
               <span aria-hidden="true">{localAvatar ?? avatars[hash % avatars.length]}</span>
               {localAvatar && canManage && (
-                <span className="crown" role="img" aria-label="本机房主" title="本机持有房主凭证">♛</span>
+                <span className="crown" role="img" aria-label={t('entryList.ownerBadge')} title={t('entryList.ownerTitle')}>♛</span>
               )}
               <bdi>{name}</bdi>
             </div>
@@ -128,8 +139,8 @@ export function EntryList({
                 browser={browser}
               />
             )}
-            <button className="more" aria-label={canManage ? '消息管理' : '消息详情'}
-              aria-description={`发送时间 ${time}`}
+            <button className="more" aria-label={canManage ? t('entryList.manage') : t('entryList.detail')}
+              aria-description={t('entryList.sentAt', { time })}
               onMouseDown={event => { if (open) event.preventDefault(); }}
               aria-expanded={open} onClick={event => {
                 const trigger = event.currentTarget;

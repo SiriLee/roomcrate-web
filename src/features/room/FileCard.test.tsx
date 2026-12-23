@@ -249,7 +249,7 @@ describe('FileCard controlled downloading', () => {
 
     await user.click(screen.getByRole('button', { name: '下载 report.pdf' }));
     await waitFor(() =>
-      expect(onNotice).toHaveBeenCalledWith('网络异常，请检查连接后手动重试'),
+      expect(onNotice).toHaveBeenCalledWith(error),
     );
 
     expect(browser.downloadBlob).not.toHaveBeenCalled();

@@ -284,7 +284,7 @@ test.describe('RoomCrate browser flows', () => {
       retryAfterSeconds: 2,
     });
     await page.getByRole('button', { name: '刷新' }).click();
-    await expect(page.getByRole('alert')).toContainText(/服务器繁忙/);
+    await expect(page.getByRole('alert')).toContainText(/服务器暂时无法处理请求/);
     await expect(page.getByRole('alert')).toContainText('2 秒');
     await expect(page.getByText('external update')).toBeVisible();
 

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 
 import { errorMessage, RoomCrateError } from '../../api/errors';
+import { useT } from '../../i18n';
 import type { OperationResult } from './useRoomController';
 
 export interface HostControlsProps {
@@ -9,9 +10,10 @@ export interface HostControlsProps {
 }
 
 export function HostControls({ disabled, onClose }: HostControlsProps) {
+  const { t } = useT();
   const [confirming, setConfirming] = useState(false);
   const [closing, setClosing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<RoomCrateError | null>(null);
   const closingRef = useRef(false);
 
   function requestClose() {
@@ -42,7 +44,7 @@ export function HostControls({ disabled, onClose }: HostControlsProps) {
       if (result.ok) {
         setConfirming(false);
       } else {
-        setError(errorMessage(result.error));
+        setError(result.error);
       }
     } catch (caught) {
       const normalized =
@@ -55,7 +57,7 @@ export function HostControls({ disabled, onClose }: HostControlsProps) {
                   ? caught.message
                   : 'Unexpected close-room error',
             });
-      setError(errorMessage(normalized));
+      setError(normalized);
     } finally {
       closingRef.current = false;
       setClosing(false);
@@ -66,27 +68,27 @@ export function HostControls({ disabled, onClose }: HostControlsProps) {
     <div>
       {!confirming && (
         <button type="button" disabled={disabled} onClick={requestClose}>
-          关闭房间
+          {t('host.close')}
         </button>
       )}
       {confirming && (
-        <section role="alertdialog" aria-label="确认关闭房间">
-          <p>关闭后房间和全部内容立即销毁，不可恢复。</p>
-          {closing && <p role="status">正在关闭……</p>}
-          {error !== null && <p role="alert">{error}</p>}
+        <section role="alertdialog" aria-label={t('host.confirmDialogAria')}>
+          <p>{t('host.warning')}</p>
+          {closing && <p role="status">{t('host.closing')}</p>}
+          {error !== null && <p role="alert">{errorMessage(error, t)}</p>}
           <button
             type="button"
             disabled={disabled || closing}
             onClick={() => void confirmClose()}
           >
-            确认关闭房间
+            {t('host.confirm')}
           </button>
           <button
             type="button"
             disabled={closing}
             onClick={cancelClose}
           >
-            取消关闭
+            {t('host.cancel')}
           </button>
         </section>
       )}

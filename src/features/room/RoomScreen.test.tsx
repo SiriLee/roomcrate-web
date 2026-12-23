@@ -394,6 +394,11 @@ describe('RoomScreen text sending integration', () => {
       apiError('rate_limited', 429, 7),
       apiError('storage_exceeded', 507),
     ];
+    const expectedMessages = [
+      '内容超过大小限制',
+      '请 7 秒后重试',
+      '存储空间不足，请稍后重试',
+    ];
     api.sendText
       .mockRejectedValueOnce(errors[0])
       .mockRejectedValueOnce(errors[1])
@@ -403,9 +408,11 @@ describe('RoomScreen text sending integration', () => {
     const sendButton = screen.getByRole('button', { name: '发送' });
     fireEvent.change(textarea, { target: { value: 'eventual success' } });
 
-    for (const error of errors) {
+    for (const index of errors.keys()) {
       await user.click(sendButton);
-      expect(await screen.findByRole('alert')).toHaveTextContent(error.message);
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        expectedMessages[index],
+      );
       expect(textarea).toHaveValue('eventual success');
       expect(screen.getByRole('list', { name: '房间条目' }).children).toHaveLength(1);
     }
@@ -783,7 +790,7 @@ describe('RoomScreen bitmap preview and controlled download', () => {
 
     await user.click(screen.getByRole('button', { name: '下载 report.pdf' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('server-entry_not_found');
+    expect(await screen.findByRole('alert')).toHaveTextContent('条目不存在或已删除');
     expect(screen.queryByText('report.pdf')).toBeNull();
     expect(screen.getByRole('list', { name: '房间条目' }).children).toHaveLength(0);
     expect(browser.downloadBlob).not.toHaveBeenCalled();
@@ -996,7 +1003,7 @@ describe('RoomScreen creator management and deletion', () => {
     await user.click(screen.getByRole('button', { name: '确认删除' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'server-entry_not_found',
+      '条目不存在或已删除',
     );
     expect(screen.queryByText('delete me')).toBeNull();
     expect(screen.getByRole('list', { name: '房间条目' }).children).toHaveLength(0);

@@ -233,7 +233,7 @@ describe('EntryScreen create room flow', () => {
     expect(onOpenRoom).toHaveBeenCalledWith(
       expect.objectContaining({
         hostToken: 'host-token-sensitive',
-        notice: expect.stringMatching(/本机保存失败/),
+        notice: 'entry.localSaveFailed',
       }),
     );
   });
@@ -576,7 +576,7 @@ describe('EntryScreen local sender label and notice', () => {
           storage: memory.storage,
           browser: { copyText: vi.fn(), downloadBlob: vi.fn() },
         }}
-        notice="已离开房间，但本机记录未能清理，请手动移除。"
+        notice="app.notice.leaveCleanupFailed"
         onOpenRoom={vi.fn()}
       />,
     );

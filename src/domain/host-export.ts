@@ -1,16 +1,17 @@
+import type { Translate } from '../i18n';
 import type { CreatedRoom } from './types';
 
 export function hostExportFileName(inviteCode: string): string {
   return `roomcrate-host-${inviteCode}.txt`;
 }
 
-export function formatHostExport(room: CreatedRoom): string {
+export function formatHostExport(room: CreatedRoom, t: Translate): string {
   return [
-    'RoomCrate 房间管理凭证',
+    t('export.title'),
     '',
-    `邀请码：${room.inviteCode}`,
-    `管理令牌：${room.hostToken}`,
+    t('export.inviteCode', { code: room.inviteCode }),
+    t('export.hostToken', { token: room.hostToken }),
     '',
-    '注意：管理令牌只用于删除条目/关房，不要发给房间成员；请妥善保存。',
+    t('export.warning'),
   ].join('\n');
 }

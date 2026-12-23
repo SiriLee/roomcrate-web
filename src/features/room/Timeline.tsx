@@ -1,6 +1,9 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
+import { useT } from '../../i18n';
+
 export function Timeline({ children }: { children: ReactNode }) {
+  const { t } = useT();
   const viewport = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const [following, setFollowing] = useState(true);
@@ -19,13 +22,13 @@ export function Timeline({ children }: { children: ReactNode }) {
 
   return (
     <div className="timeline">
-      <div ref={viewport} className="scroll" tabIndex={0} aria-label="会话记录"
+      <div ref={viewport} className="scroll" tabIndex={0} aria-label={t('timeline.logAria')}
         role="region" onScroll={({ currentTarget: box }) => {
           setFollowing(box.scrollHeight - box.scrollTop - box.clientHeight < 32);
         }}>
         <div ref={content}>{children}</div>
       </div>
-      {!following && <button onClick={() => setFollowing(true)}>↓ 回到最新</button>}
+      {!following && <button onClick={() => setFollowing(true)}>{t('timeline.jumpLatest')}</button>}
     </div>
   );
 }

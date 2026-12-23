@@ -4,11 +4,13 @@ import {
   errorMessage,
   isHostInvalid,
   isRoomUnavailable,
+  type RoomCrateError,
 } from '../../api/errors';
 import { normalizeSenderLabel } from '../../domain/entries';
 import { formatDateTime } from '../../domain/format';
 import { formatHistory } from '../../domain/history';
 import { AvatarContext } from '../../platform/appearance';
+import { useT, type TranslationKey } from '../../i18n';
 import { RoomSidebar } from './RoomSidebar';
 import { Timeline } from './Timeline';
 import type { Entry, RoomSnapshot } from '../../domain/types';
@@ -23,13 +25,11 @@ import {
   type OperationResult,
 } from './useRoomController';
 
-const ROOM_UNAVAILABLE_MESSAGE = '房间不存在或已关闭，请确认邀请码';
-
 export interface RoomScreenProps {
   inviteCode: string;
   hostToken: string | null;
   initialSnapshot: RoomSnapshot;
-  notice: string | null;
+  notice: TranslationKey | null;
   services: AppServices;
   onBack?(): void;
   onLeaveLocal(): void;
@@ -38,6 +38,7 @@ export interface RoomScreenProps {
 
 export function RoomScreen(props: RoomScreenProps) {
   const { inviteCode, hostToken, initialSnapshot, notice, services } = props;
+  const { t, locale } = useT();
   const controller = useRoomController(
     services.api,
     inviteCode,
@@ -45,9 +46,9 @@ export function RoomScreen(props: RoomScreenProps) {
     hostToken,
   );
   const { state } = controller;
-  const [copyStatus, setCopyStatus] = useState<string | null>(null);
+  const [copyStatus, setCopyStatus] = useState<TranslationKey | null>(null);
   const copyRequestRef = useRef(0);
-  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<RoomCrateError | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Entry | null>(null);
   const [deleting, setDeleting] = useState(false);
   const deletingRef = useRef(false);
@@ -83,8 +84,8 @@ export function RoomScreen(props: RoomScreenProps) {
     }
     setCopyStatus(
       copied
-        ? '已复制邀请码'
-        : '复制失败，请手动选择邀请码复制。',
+        ? 'copy.inviteSuccess'
+        : 'copy.inviteFailed',
     );
   }
 
@@ -128,7 +129,7 @@ export function RoomScreen(props: RoomScreenProps) {
       } else if (isHostInvalid(result.error)) {
         setPendingDelete(null);
       } else {
-        setActionNotice(errorMessage(result.error));
+        setActionNotice(result.error);
         if (
           result.error.code === 'entry_not_found' ||
           isRoomUnavailable(result.error)
@@ -143,9 +144,9 @@ export function RoomScreen(props: RoomScreenProps) {
   }
 
   const roomError = state.unavailable
-    ? ROOM_UNAVAILABLE_MESSAGE
+    ? t('errors.roomUnavailable')
     : state.refreshError !== null
-      ? errorMessage(state.refreshError)
+      ? errorMessage(state.refreshError, t)
       : null;
   const actionsDisabled = state.unavailable || state.closed;
   const canManage =
@@ -155,31 +156,31 @@ export function RoomScreen(props: RoomScreenProps) {
     !state.closed;
 
   return (
-    <section className="room" aria-label="房间">
+    <section className="room" aria-label={t('room.sectionAria')}>
       <RoomSidebar>
         {props.onBack && (
           <button disabled={uploadQueue.busy || deleting} onClick={props.onBack}>
-            ← 首页
+            {t('room.home')}
           </button>
         )}
         <div className="room-details">
-          <small>邀请码</small>
+          <small>{t('common.inviteCode')}</small>
           <code>{inviteCode}</code>
-          <small>{formatDateTime(initialSnapshot.room.expiresAt)} 到期</small>
-          <button onClick={() => void copyInviteCode()}>复制邀请码</button>
-          {copyStatus !== null && <p role="status">{copyStatus}</p>}
+          <small>{t('room.expires', { time: formatDateTime(initialSnapshot.room.expiresAt, locale) })}</small>
+          <button onClick={() => void copyInviteCode()}>{t('common.copyInviteCode')}</button>
+          {copyStatus !== null && <p role="status">{t(copyStatus)}</p>}
         </div>
         <div className="room-tools">
-          <small>房间工具</small>
+          <small>{t('room.tools')}</small>
           <button disabled={!state.entries.length} onClick={() =>
             services.browser.downloadBlob(
               new Blob([formatHistory(state.entries)], { type: 'application/json' }),
               'roomcrate-' + new Date().toISOString().slice(0, 10) + '.json',
             )
-          }>导出记录</button>
+          }>{t('room.exportHistory')}</button>
         </div>
         <div className="room-exit">
-          <button onClick={props.onLeaveLocal}>离开并忘记房间</button>
+          <button onClick={props.onLeaveLocal}>{t('room.leave')}</button>
           {canManage && (
             <HostControls disabled={deleting} onClose={handleCloseRoom} />
           )}
@@ -187,47 +188,47 @@ export function RoomScreen(props: RoomScreenProps) {
       </RoomSidebar>
       <div className="conversation">
         <header>
-          <h2>房间会话</h2>
-          <span className="role">{canManage ? '房主' : '成员'}</span>
+          <h2>{t('room.conversationTitle')}</h2>
+          <span className="role">{canManage ? t('common.owner') : t('common.member')}</span>
           <button
             disabled={state.refreshing || state.unavailable}
             onClick={() => void controller.refresh()}
           >
-            刷新
+            {t('room.refresh')}
           </button>
         </header>
-        {notice !== null && <p role="status">{notice}</p>}
+        {notice !== null && <p role="status">{t(notice)}</p>}
         {roomError !== null && <p role="alert">{roomError}</p>}
         {actionNotice !== null && !state.unavailable && (
-          <p role="alert">{actionNotice}</p>
+          <p role="alert">{errorMessage(actionNotice, t)}</p>
         )}
         {state.hostInvalid && (
-          <p role="alert">管理凭证无效，已隐藏全部管理操作。</p>
+          <p role="alert">{t('room.hostInvalid')}</p>
         )}
 
         {canManage && pendingDelete !== null && (
-          <section role="alertdialog" aria-label="确认删除条目">
-            <p>删除后不可恢复。确认删除这条内容吗？</p>
-            {deleting && <p role="status">正在删除……</p>}
+          <section role="alertdialog" aria-label={t('room.deleteDialogAria')}>
+            <p>{t('room.deleteConfirm')}</p>
+            {deleting && <p role="status">{t('room.deleting')}</p>}
             <button
               type="button"
               disabled={deleting}
               onClick={() => void confirmDelete()}
             >
-              确认删除
+              {t('room.confirmDelete')}
             </button>
             <button
               type="button"
               disabled={deleting}
               onClick={cancelDelete}
             >
-              取消删除
+              {t('room.cancelDelete')}
             </button>
           </section>
         )}
 
         <Timeline>
-          {!state.entries.length && <p className="empty">还没有内容，发送文字或上传文件开始分享。</p>}
+          {!state.entries.length && <p className="empty">{t('room.empty')}</p>}
           <EntryList
             entries={state.entries}
             localAvatars={localAvatars}

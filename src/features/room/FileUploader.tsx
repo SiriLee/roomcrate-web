@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../../api/errors';
+import { useT, type TranslationKey } from '../../i18n';
 import { collectDroppedFiles } from './upload-files';
 import type {
   UploadQueueController,
@@ -11,14 +12,15 @@ export interface FileUploaderProps {
   queue: UploadQueueController;
 }
 
-const STATUS_LABELS: Record<UploadStatus, string> = {
-  queued: '排队中',
-  uploading: '上传中',
-  done: '上传完成',
-  failed: '上传失败',
+const STATUS_KEYS: Record<UploadStatus, TranslationKey> = {
+  queued: 'uploader.status.queued',
+  uploading: 'uploader.status.uploading',
+  done: 'uploader.status.done',
+  failed: 'uploader.status.failed',
 };
 
 export function FileUploader({ disabled, queue }: FileUploaderProps) {
+  const { t } = useT();
   const newSelectionBlocked = disabled || queue.busy;
   const visibleItems = queue.items.filter((item) => item.status !== 'done');
   const hasFailed = queue.items.some((item) => item.status === 'failed');
@@ -75,8 +77,8 @@ export function FileUploader({ disabled, queue }: FileUploaderProps) {
   }, [newSelectionBlocked, queue]);
 
   return (
-    <section ref={root} className="uploader" aria-label="文件上传">
-      <label htmlFor="room-file-upload" title="选择文件上传"><span className="visually-hidden">选择文件上传</span></label>
+    <section ref={root} className="uploader" aria-label={t('uploader.sectionAria')}>
+      <label htmlFor="room-file-upload" title={t('uploader.select')}><span className="visually-hidden">{t('uploader.select')}</span></label>
       <input
         id="room-file-upload"
         type="file"
@@ -84,23 +86,27 @@ export function FileUploader({ disabled, queue }: FileUploaderProps) {
         disabled={newSelectionBlocked}
         onChange={selectFiles}
       />
-      <div className="drop-target" aria-label="拖放文件区域">
-        拖放文件到聊天区
+      <div className="drop-target" aria-label={t('uploader.dropZone')}>
+        {t('uploader.dropHere')}
       </div>
       {dragging && (
         <aside className="drop-overlay" role="status">
-          {disabled ? '房间不可用' : queue.busy ? '请等待当前上传完成' : '松开即可上传到此房间'}
+          {disabled
+            ? t('uploader.unavailable')
+            : queue.busy
+              ? t('uploader.wait')
+              : t('uploader.release')}
         </aside>
       )}
 
       {visibleItems.length > 0 && (
-        <ul aria-label="上传队列">
+        <ul aria-label={t('uploader.queueAria')}>
           {visibleItems.map((item) => (
             <li key={item.id}>
               <span>{item.file.name}</span>
-              <span>{STATUS_LABELS[item.status]}</span>
+              <span>{t(STATUS_KEYS[item.status])}</span>
               {item.status === 'failed' && item.error !== null && (
-                <p>{errorMessage(item.error)}</p>
+                <p>{errorMessage(item.error, t)}</p>
               )}
             </li>
           ))}
@@ -113,7 +119,7 @@ export function FileUploader({ disabled, queue }: FileUploaderProps) {
           disabled={disabled || queue.busy}
           onClick={() => void queue.retryFailed()}
         >
-          重试失败文件
+          {t('uploader.retry')}
         </button>
       )}
     </section>

@@ -9,6 +9,7 @@ import {
   RoomCrateError,
 } from '../../api/errors';
 import type { Entry } from '../../domain/types';
+import { useT } from '../../i18n';
 import { collectClipboardFiles } from './upload-files';
 import type { OperationResult } from './useRoomController';
 
@@ -23,14 +24,19 @@ const WRAP_STYLE = {
   overflowWrap: 'anywhere',
 } as const;
 
+type ComposerError =
+  | { kind: 'empty' }
+  | { kind: 'failed'; error: RoomCrateError | null };
+
 export function TextComposer({
   disabled,
   onSend,
   onPasteFiles,
 }: TextComposerProps) {
+  const { t } = useT();
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ComposerError | null>(null);
 
   function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>) {
     const files = collectClipboardFiles(event.clipboardData);
@@ -50,7 +56,7 @@ export function TextComposer({
       return;
     }
     if (text.trim() === '') {
-      setError('文本不能为空。');
+      setError({ kind: 'empty' });
       return;
     }
 
@@ -62,18 +68,13 @@ export function TextComposer({
       if (result.ok) {
         setText((current) => (current === submitted ? '' : current));
       } else {
-        setError(
-          `${errorMessage(result.error)} 若不确定是否已提交，请先手动刷新确认后再重试。`,
-        );
+        setError({ kind: 'failed', error: result.error });
       }
     } catch (caught) {
-      setError(
-        `${
-          caught instanceof RoomCrateError
-            ? errorMessage(caught)
-            : '发送失败，请稍后手动重试。'
-        } 若不确定是否已提交，请先手动刷新确认后再重试。`,
-      );
+      setError({
+        kind: 'failed',
+        error: caught instanceof RoomCrateError ? caught : null,
+      });
     } finally {
       setSending(false);
     }
@@ -81,11 +82,11 @@ export function TextComposer({
 
   return (
     <form onSubmit={(event) => void submit(event)}>
-      <label htmlFor="room-text-input">文本内容</label>
+      <label htmlFor="room-text-input">{t('composer.label')}</label>
       <textarea
         id="room-text-input"
         rows={1}
-        placeholder="发送消息，Shift + Enter 换行"
+        placeholder={t('composer.placeholder')}
         enterKeyHint="send"
         onKeyDown={(event) => {
           if (event.key !== 'Enter' || event.shiftKey ||
@@ -100,9 +101,20 @@ export function TextComposer({
         onPaste={handlePaste}
       />
       <button type="submit" disabled={disabled || sending}>
-        发送
+        {t('composer.send')}
       </button>
-      {error !== null && <p role="alert">{error}</p>}
+      {error !== null && (
+        <p role="alert">
+          {error.kind === 'empty'
+            ? t('composer.empty')
+            : t('composer.failed', {
+                reason:
+                  error.error === null
+                    ? t('composer.unknownError')
+                    : errorMessage(error.error, t),
+              })}
+        </p>
+      )}
     </form>
   );
 }
