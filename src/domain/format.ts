@@ -1,3 +1,5 @@
+import type { Locale } from '../i18n';
+
 const BYTE_UNITS = ['B', 'KiB', 'MiB', 'GiB'] as const;
 
 export function formatBytes(size: number): string {
@@ -19,24 +21,45 @@ export function formatBytes(size: number): string {
   return `${rounded} ${BYTE_UNITS[unitIndex]}`;
 }
 
-const clock = new Intl.DateTimeFormat('zh-CN', {
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-});
+const clockFormatters = new Map<Locale, Intl.DateTimeFormat>();
+const dateTimeFormatters = new Map<Locale, Intl.DateTimeFormat>();
 
-export function formatMessageTime(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? '--:--' : clock.format(date);
+function clockFormatter(locale: Locale): Intl.DateTimeFormat {
+  let formatter = clockFormatters.get(locale);
+  if (formatter === undefined) {
+    formatter = new Intl.DateTimeFormat(locale, {
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    });
+    clockFormatters.set(locale, formatter);
+  }
+  return formatter;
 }
 
-export function formatDateTime(iso: string): string {
+function dateTimeFormatter(locale: Locale): Intl.DateTimeFormat {
+  let formatter = dateTimeFormatters.get(locale);
+  if (formatter === undefined) {
+    formatter = new Intl.DateTimeFormat(locale, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    });
+    dateTimeFormatters.set(locale, formatter);
+  }
+  return formatter;
+}
+
+export function formatMessageTime(iso: string, locale: Locale): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime())
+    ? '--:--'
+    : clockFormatter(locale).format(date);
+}
+
+export function formatDateTime(iso: string, locale: Locale): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {
     return iso;
   }
-  return new Intl.DateTimeFormat('zh-CN', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(date);
+  return dateTimeFormatter(locale).format(date);
 }

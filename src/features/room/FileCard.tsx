@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
 
-import { errorMessage, RoomCrateError } from '../../api/errors';
+import { RoomCrateError } from '../../api/errors';
 import { canPreviewInline } from '../../domain/entries';
 import { formatBytes } from '../../domain/format';
 import type { FileEntry } from '../../domain/types';
+import { useT } from '../../i18n';
 import type { BrowserActions } from '../../platform/browser-actions';
 import type { OperationResult } from './useRoomController';
 
@@ -12,7 +13,7 @@ export interface FileCardProps {
   previewUrl: string;
   disabled: boolean;
   onDownload(entry: FileEntry): Promise<OperationResult<Blob>>;
-  onNotice(message: string): void;
+  onNotice(error: RoomCrateError): void;
   browser: BrowserActions;
 }
 
@@ -34,6 +35,7 @@ export function FileCard({
   onNotice,
   browser,
 }: FileCardProps) {
+  const { t } = useT();
   const [failedPreview, setFailedPreview] = useState<{
     entry: FileEntry;
     previewUrl: string;
@@ -57,10 +59,10 @@ export function FileCard({
       if (result.ok) {
         browser.downloadBlob(result.value, entry.file.name);
       } else {
-        onNotice(errorMessage(result.error));
+        onNotice(result.error);
       }
     } catch (error) {
-      onNotice(errorMessage(asRoomCrateError(error)));
+      onNotice(asRoomCrateError(error));
     } finally {
       downloadingRef.current = false;
       setDownloading(false);
@@ -78,7 +80,7 @@ export function FileCard({
         />
       )}
       {previewable && previewFailed && (
-        <p>图片预览加载失败，请尝试刷新或下载文件。</p>
+        <p>{t('file.previewFailed')}</p>
       )}
 
       <div>
@@ -87,11 +89,11 @@ export function FileCard({
       </div>
       <button
         type="button"
-        aria-label={`下载 ${entry.file.name}`}
+        aria-label={t('file.downloadAria', { name: entry.file.name })}
         disabled={disabled || downloading}
         onClick={() => void download()}
       >
-        {downloading ? '下载中' : '下载'}
+        {downloading ? t('file.downloading') : t('file.download')}
       </button>
     </div>
   );

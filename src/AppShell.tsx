@@ -1,18 +1,35 @@
 import { useRef, useState, type ReactNode } from 'react';
 
 import {
+  LOCALE_LABELS,
+  SUPPORTED_LOCALES,
+  setLocale,
+  useT,
+  type Locale,
+} from './i18n';
+import {
   AvatarContext, avatars, colors, modes, readSettings, saveSettings, type defaults,
 } from './platform/appearance';
 
 export function AppShell({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState(readSettings);
-  const [temporary, setTemporary] = useState(false);
+  const [saveFailures, setSaveFailures] = useState({
+    appearance: false,
+    language: false,
+  });
   const dialog = useRef<HTMLDialogElement>(null);
+  const { t, locale } = useT();
 
   function change(patch: Partial<typeof defaults>) {
     const next = { ...settings, ...patch };
     setSettings(next);
-    setTemporary(!saveSettings(next));
+    const saved = saveSettings(next);
+    setSaveFailures((current) => ({ ...current, appearance: !saved }));
+  }
+
+  async function changeLanguage(next: Locale) {
+    const saved = await setLocale(next);
+    setSaveFailures((current) => ({ ...current, language: !saved }));
   }
 
   return (
@@ -26,36 +43,49 @@ export function AppShell({ children }: { children: ReactNode }) {
           RoomCrate
         </strong>
         <button onClick={() => dialog.current?.showModal()} aria-haspopup="dialog">
-          <span aria-hidden="true">{settings.avatar}</span> 个性化
+          <span aria-hidden="true">{settings.avatar}</span> {t('app.settings.open')}
         </button>
       </header>
-      <dialog ref={dialog} aria-label="个性化">
+      <dialog ref={dialog} aria-label={t('app.settings.title')}>
         <header>
-          <h2>个性化</h2>
-          <button aria-label="关闭设置" onClick={() => dialog.current?.close()}>×</button>
+          <h2>{t('app.settings.title')}</h2>
+          <button aria-label={t('app.settings.close')} onClick={() => dialog.current?.close()}>×</button>
         </header>
         <fieldset>
-          <legend>外观</legend>
-          {Object.entries(modes).map(([mode, name]) =>
+          <legend>{t('app.settings.appearance')}</legend>
+          {modes.map((mode) =>
             <button key={mode} aria-pressed={mode === settings.mode}
-              onClick={() => change({ mode })}>{name}</button>)}
+              onClick={() => change({ mode })}>{t(`app.settings.modes.${mode}`)}</button>)}
         </fieldset>
         <fieldset>
-          <legend>主题色</legend>
-          {Object.entries(colors).map(([color, name]) =>
+          <legend>{t('app.settings.themeColor')}</legend>
+          {colors.map((color) => {
+            const name = t(`app.settings.colors.${color}`);
+            return (
             <button key={color} aria-label={name} title={name} data-color={color}
               aria-pressed={color === settings.color} onClick={() => change({ color })}>
               <span className="swatch" />
-            </button>)}
+            </button>
+            );
+          })}
         </fieldset>
         <fieldset>
-          <legend>本机头像</legend>
+          <legend>{t('app.settings.avatar')}</legend>
           {avatars.map(avatar =>
             <button key={avatar} aria-pressed={avatar === settings.avatar}
               onClick={() => change({ avatar })}>{avatar}</button>)}
         </fieldset>
-        <small>仅本机可见。所选头像用于本次进入房间后新发送的消息和文件。</small>
-        {temporary && <p role="alert">无法保存外观，本次使用仍然有效。</p>}
+        <fieldset>
+          <legend>{t('app.settings.language')}</legend>
+          {SUPPORTED_LOCALES.map((supported) =>
+            <button key={supported} aria-pressed={supported === locale}
+              onClick={() => void changeLanguage(supported)}>
+              {LOCALE_LABELS[supported]}
+            </button>)}
+        </fieldset>
+        <small>{t('app.settings.avatarNote')}</small>
+        {saveFailures.appearance && <p role="alert">{t('app.settings.appearanceSaveFailed')}</p>}
+        {saveFailures.language && <p role="alert">{t('app.settings.languageSaveFailed')}</p>}
       </dialog>
       <AvatarContext.Provider value={settings.avatar}>
         <main>{children}</main>

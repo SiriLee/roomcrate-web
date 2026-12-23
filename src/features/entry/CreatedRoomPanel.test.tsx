@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { BrowserActions } from '../../platform/browser-actions';
 import type { CreatedRoom } from '../../domain/types';
+import { i18n } from '../../i18n';
 import { CreatedRoomPanel } from './CreatedRoomPanel';
 
 const room: CreatedRoom = {
@@ -61,6 +62,30 @@ describe('CreatedRoomPanel credentials', () => {
     await user.click(screen.getByRole('button', { name: '复制管理 token' }));
     expect(browser.copyText).toHaveBeenLastCalledWith('host-token-sensitive');
     expect(screen.getByRole('status')).toHaveTextContent('已复制管理 token');
+  });
+
+  it('re-translates visible status and exports in the newly selected language', async () => {
+    const user = userEvent.setup();
+    const { browser } = setup();
+
+    await user.click(screen.getByRole('button', { name: '复制邀请码' }));
+    expect(screen.getByRole('status')).toHaveTextContent('已复制邀请码');
+
+    await act(async () => {
+      await i18n.changeLanguage('en');
+    });
+
+    expect(screen.getByText(/Keep the host token safe/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copy invite code' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Invite code copied.');
+
+    await user.click(
+      screen.getByRole('button', { name: 'Export host credentials' }),
+    );
+    const [blob] = vi.mocked(browser.downloadBlob).mock.calls[0];
+    const exported = await readBlobText(blob);
+    expect(exported).toContain('Invite code: K7Q2M9');
+    expect(exported).toContain('Host token: host-token-sensitive');
   });
 
   it('keeps the latest copy feedback when clipboard attempts finish out of order', async () => {

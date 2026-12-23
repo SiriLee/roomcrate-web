@@ -6,10 +6,11 @@ import {
   type OpenedRoom,
 } from './features/entry/EntryScreen';
 import { RoomScreen } from './features/room/RoomScreen';
+import type { TranslationKey } from './i18n';
 import type { AppServices } from './services';
 
 type AppView =
-  | { name: 'entry'; notice: string | null }
+  | { name: 'entry'; notice: TranslationKey | null }
   | ({ name: 'room' } & OpenedRoom);
 
 export function App({ services }: { services: AppServices }): JSX.Element {
@@ -30,8 +31,8 @@ export function App({ services }: { services: AppServices }): JSX.Element {
     const notice = removed
       ? null
       : action === 'closed'
-        ? '房间已关闭，但本机记录未能清理，请手动移除。'
-        : '已离开房间，但本机记录未能清理，请手动移除。';
+        ? 'app.notice.closedCleanupFailed'
+        : 'app.notice.leaveCleanupFailed';
     setView((current) => {
       if (
         current.name !== 'room' ||

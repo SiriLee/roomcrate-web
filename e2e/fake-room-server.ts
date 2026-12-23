@@ -453,6 +453,7 @@ export class FakeRoomBackend {
       headers: {
         'content-type': 'application/json; charset=utf-8',
         'cache-control': 'no-store',
+        'access-control-expose-headers': 'Retry-After',
         ...extraHeaders,
       },
       body: JSON.stringify(payload),

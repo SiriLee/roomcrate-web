@@ -7,26 +7,23 @@ import {
 } from '../../api/errors';
 import { normalizeInviteCode } from '../../domain/invite-code';
 import type { CreatedRoom, RoomSnapshot } from '../../domain/types';
+import { useT, type TranslationKey } from '../../i18n';
 import type {
   SavedRoom,
 } from '../../platform/room-storage';
 import type { AppServices } from '../../services';
 import { CreatedRoomPanel } from './CreatedRoomPanel';
 
-const ROOM_UNAVAILABLE_MESSAGE = '房间不存在或已关闭，请确认邀请码';
-const LOCAL_SAVE_FAILED_NOTICE =
-  '本机保存失败，请立即自行备份邀请码和管理 token。';
-
 export interface OpenedRoom {
   inviteCode: string;
   hostToken: string | null;
   snapshot: RoomSnapshot;
-  notice: string | null;
+  notice: TranslationKey | null;
 }
 
 export interface EntryScreenProps {
   services: Pick<AppServices, 'api' | 'storage' | 'browser'>;
-  notice: string | null;
+  notice: TranslationKey | null;
   onOpenRoom(open: OpenedRoom): void;
   onDismissNotice?(): void;
 }
@@ -55,22 +52,25 @@ export function EntryScreen({
   onDismissNotice,
 }: EntryScreenProps) {
   const { api, storage, browser } = services;
+  const { t } = useT();
   const [savedRooms, setSavedRooms] = useState<SavedRoom[]>(() =>
     storage.listRooms(),
   );
   const [senderLabel, setSenderLabel] = useState(() =>
     storage.getSenderLabel(),
   );
-  const [labelError, setLabelError] = useState<string | null>(null);
+  const [labelError, setLabelError] = useState<TranslationKey | null>(null);
   const [entryCode, setEntryCode] = useState('');
-  const [entryError, setEntryError] = useState<string | null>(null);
-  const [createError, setCreateError] = useState<string | null>(null);
+  const [entryError, setEntryError] = useState<
+    RoomCrateError | TranslationKey | null
+  >(null);
+  const [createError, setCreateError] = useState<RoomCrateError | null>(null);
   const [createdRoom, setCreatedRoom] = useState<CreatedRoom | null>(null);
   const [storageOk, setStorageOk] = useState(true);
   const [savedFailure, setSavedFailure] = useState<SavedRoomFailure | null>(
     null,
   );
-  const [removeError, setRemoveError] = useState<string | null>(null);
+  const [removeError, setRemoveError] = useState<TranslationKey | null>(null);
   const [busyOperation, setBusyOperation] = useState<EntryOperation | null>(
     null,
   );
@@ -112,7 +112,7 @@ export function EntryScreen({
       setCreatedRoom(room);
       refreshSavedRooms();
     } catch (error) {
-      setCreateError(errorMessage(asRoomCrateError(error)));
+      setCreateError(asRoomCrateError(error));
     } finally {
       finishOperation('create');
     }
@@ -132,7 +132,7 @@ export function EntryScreen({
         },
         entries: [],
       },
-      notice: storageOk ? null : LOCAL_SAVE_FAILED_NOTICE,
+      notice: storageOk ? null : 'entry.localSaveFailed',
     });
   }
 
@@ -144,7 +144,7 @@ export function EntryScreen({
     setEntryError(null);
     const normalized = normalizeInviteCode(entryCode);
     if (normalized === null) {
-      setEntryError(ROOM_UNAVAILABLE_MESSAGE);
+      setEntryError('errors.roomUnavailable');
       return;
     }
 
@@ -163,10 +163,10 @@ export function EntryScreen({
         inviteCode: normalized,
         hostToken,
         snapshot,
-        notice: saved ? null : LOCAL_SAVE_FAILED_NOTICE,
+        notice: saved ? null : 'entry.localSaveFailed',
       });
     } catch (error) {
-      setEntryError(errorMessage(asRoomCrateError(error)));
+      setEntryError(asRoomCrateError(error));
     } finally {
       finishOperation('code');
     }
@@ -199,7 +199,7 @@ export function EntryScreen({
 
   function removeSavedRecord(inviteCode: string) {
     if (!storage.removeRoom(inviteCode)) {
-      setRemoveError('本机记录移除失败，请检查浏览器存储设置。');
+      setRemoveError('entry.removeFailed');
       return;
     }
     setRemoveError(null);
@@ -215,13 +215,13 @@ export function EntryScreen({
     if (storage.setSenderLabel(next)) {
       setLabelError(null);
     } else {
-      setLabelError('展示标识保存失败，本次发送仍使用上次保存的值。');
+      setLabelError('entry.senderLabelSaveFailed');
     }
   }
 
   return (
-    <section aria-label="房间入口" className="home">
-      {notice !== null && <p role="status">{notice}</p>}
+    <section aria-label={t('entry.sectionAria')} className="home">
+      {notice !== null && <p role="status">{t(notice)}</p>}
 
       {createdRoom !== null ? (
         <CreatedRoomPanel
@@ -233,30 +233,30 @@ export function EntryScreen({
       ) : (
         <>
           <header>
-            <h1>临时分享空间</h1>
-            <p>分享文字和文件，最长保留 24 小时。</p>
+            <h1>{t('entry.title')}</h1>
+            <p>{t('entry.subtitle')}</p>
           </header>
           {savedRooms.length > 0 && (
-            <section className="saved" aria-label="本机保存的房间">
-              <h2>本机保存的房间</h2>
+            <section className="saved" aria-label={t('entry.savedSectionAria')}>
+              <h2>{t('entry.savedTitle')}</h2>
               <ul>
                 {savedRooms.map((room) => (
                   <li key={room.inviteCode}>
-                    <span>{room.hostToken ? '房主' : '成员'}</span>
+                    <span>{room.hostToken ? t('common.owner') : t('common.member')}</span>
                     <button
                       type="button"
                       disabled={entryBlocked}
                       onClick={() => void enterSavedRoom(room)}
                     >
-                      进入 {room.inviteCode}
+                      {t('entry.savedEnter', { code: room.inviteCode })}
                     </button>
                     <button
                       type="button"
-                      aria-label={`移除 ${room.inviteCode} 的本机记录`}
+                      aria-label={t('entry.savedRemoveAria', { code: room.inviteCode })}
                       disabled={entryBlocked}
                       onClick={() => removeSavedRecord(room.inviteCode)}
                     >
-                      移除本机记录
+                      {t('entry.removeSaved')}
                     </button>
                   </li>
                 ))}
@@ -265,41 +265,43 @@ export function EntryScreen({
           )}
 
           {removeError !== null && savedFailure === null && (
-            <p role="alert">{removeError}</p>
+            <p role="alert">{t(removeError)}</p>
           )}
 
           {savedFailure !== null && (
             <div role="alert">
-              <p>{errorMessage(savedFailure.error)}</p>
-              {removeError !== null && <p>{removeError}</p>}
+              <p>{errorMessage(savedFailure.error, t)}</p>
+              {removeError !== null && <p>{t(removeError)}</p>}
               {isRoomUnavailable(savedFailure.error) && (
                 <button
                   type="button"
                   disabled={entryBlocked}
                   onClick={() => removeSavedRecord(savedFailure.inviteCode)}
                 >
-                  仅移除本机记录
+                  {t('entry.removeOnly')}
                 </button>
               )}
             </div>
           )}
 
-          <section className="create" aria-label="创建房间">
+          <section className="create" aria-label={t('entry.create')}>
             <button
               type="button"
               disabled={entryBlocked}
               onClick={() => void createRoom()}
             >
-              创建房间
+              {t('entry.create')}
             </button>
-            {createError !== null && <p role="alert">{createError}</p>}
+            {createError !== null && (
+              <p role="alert">{errorMessage(createError, t)}</p>
+            )}
           </section>
 
           <form onSubmit={(event) => void enterByCode(event)}>
-            <label htmlFor="entry-invite-code">邀请码</label>
+            <label htmlFor="entry-invite-code">{t('entry.inviteCode')}</label>
             <input
               id="entry-invite-code"
-              placeholder="输入 6 位邀请码"
+              placeholder={t('entry.inviteCodePlaceholder')}
               autoComplete="off"
               spellCheck={false}
               value={entryCode}
@@ -307,20 +309,24 @@ export function EntryScreen({
               onChange={(event) => setEntryCode(event.target.value)}
             />
             <button type="submit" disabled={entryBlocked}>
-              进入房间
+              {t('entry.enter')}
             </button>
           </form>
-          {entryError !== null && <p role="alert">{entryError}</p>}
+          {entryError !== null && (
+            <p role="alert">
+              {typeof entryError === 'string' ? t(entryError) : errorMessage(entryError, t)}
+            </p>
+          )}
 
           <div className="identity">
-            <label htmlFor="entry-sender-label">本机展示标识</label>
+            <label htmlFor="entry-sender-label">{t('entry.senderLabel')}</label>
             <input
               id="entry-sender-label"
-              placeholder="可选，例如小林的电脑"
+              placeholder={t('entry.senderLabelPlaceholder')}
               value={senderLabel}
               onChange={(event) => changeSenderLabel(event.target.value)}
             />
-            {labelError !== null && <p role="alert">{labelError}</p>}
+            {labelError !== null && <p role="alert">{t(labelError)}</p>}
           </div>
         </>
       )}

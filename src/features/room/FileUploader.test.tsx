@@ -123,7 +123,7 @@ describe('FileUploader status and disablement', () => {
     expect(screen.getByText('排队中')).toBeInTheDocument();
     expect(screen.getByText('上传中')).toBeInTheDocument();
     expect(screen.getByText('上传失败')).toBeInTheDocument();
-    expect(screen.getByText('文件过大，无法上传')).toBeInTheDocument();
+    expect(screen.getByText('内容超过大小限制')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '重试失败文件' }));
     expect(queue.retryFailed).toHaveBeenCalledTimes(1);

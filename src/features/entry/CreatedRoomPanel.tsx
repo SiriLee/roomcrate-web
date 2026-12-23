@@ -5,6 +5,7 @@ import {
   hostExportFileName,
 } from '../../domain/host-export';
 import type { CreatedRoom } from '../../domain/types';
+import { useT, type TranslationKey } from '../../i18n';
 import type { BrowserActions } from '../../platform/browser-actions';
 
 export interface CreatedRoomPanelProps {
@@ -20,12 +21,13 @@ export function CreatedRoomPanel({
   browser,
   onEnter,
 }: CreatedRoomPanelProps) {
-  const [status, setStatus] = useState<string | null>(null);
+  const { t } = useT();
+  const [status, setStatus] = useState<TranslationKey | null>(null);
   const copyRequestRef = useRef(0);
 
   async function copyCredential(
     value: string,
-    label: '邀请码' | '管理 token',
+    label: 'inviteCode' | 'hostToken',
   ) {
     const requestId = copyRequestRef.current + 1;
     copyRequestRef.current = requestId;
@@ -35,13 +37,15 @@ export function CreatedRoomPanel({
     }
     setStatus(
       copied
-        ? `已复制${label}`
-        : '复制失败，请手动选择对应内容复制。',
+        ? label === 'inviteCode'
+          ? 'copy.inviteSuccess'
+          : 'copy.hostTokenSuccess'
+        : 'copy.credentialFailed',
     );
   }
 
   function exportCredentials() {
-    const content = formatHostExport(room);
+    const content = formatHostExport(room, t);
     browser.downloadBlob(
       new Blob([content], { type: 'text/plain;charset=utf-8' }),
       hostExportFileName(room.inviteCode),
@@ -49,17 +53,17 @@ export function CreatedRoomPanel({
   }
 
   return (
-    <section className="created" aria-label="房间已创建">
-      <h2>房间已创建</h2>
-      <p>请妥善保存管理 token，不要发给其他成员。</p>
+    <section className="created" aria-label={t('created.sectionAria')}>
+      <h2>{t('created.title')}</h2>
+      <p>{t('created.saveWarning')}</p>
       {!storageOk && (
         <p role="alert">
-          本机保存失败，请立即自行备份邀请码和管理 token。
+          {t('created.saveFailed')}
         </p>
       )}
 
       <div>
-        <label htmlFor="created-invite-code">邀请码</label>
+        <label htmlFor="created-invite-code">{t('common.inviteCode')}</label>
         <input
           id="created-invite-code"
           readOnly
@@ -67,14 +71,14 @@ export function CreatedRoomPanel({
         />
         <button
           type="button"
-          onClick={() => void copyCredential(room.inviteCode, '邀请码')}
+          onClick={() => void copyCredential(room.inviteCode, 'inviteCode')}
         >
-          复制邀请码
+          {t('common.copyInviteCode')}
         </button>
       </div>
 
       <div>
-        <label htmlFor="created-host-token">管理 token</label>
+        <label htmlFor="created-host-token">{t('common.hostToken')}</label>
         <input
           id="created-host-token"
           readOnly
@@ -82,19 +86,19 @@ export function CreatedRoomPanel({
         />
         <button
           type="button"
-          onClick={() => void copyCredential(room.hostToken, '管理 token')}
+          onClick={() => void copyCredential(room.hostToken, 'hostToken')}
         >
-          复制管理 token
+          {t('common.copyHostToken')}
         </button>
       </div>
 
-      {status !== null && <p role="status">{status}</p>}
+      {status !== null && <p role="status">{t(status)}</p>}
 
       <button type="button" onClick={exportCredentials}>
-        导出管理凭证
+        {t('created.export')}
       </button>
       <button type="button" onClick={onEnter}>
-        进入房间
+        {t('created.enter')}
       </button>
     </section>
   );

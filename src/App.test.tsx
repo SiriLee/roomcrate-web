@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi, type Mock } from 'vitest';
 
 import { readRuntimeConfig } from './app-config';
+import { RoomCrateError } from './api/errors';
 import type { RoomApi } from './api/room-api';
 import type {
   CreatedRoom,
@@ -14,6 +15,7 @@ import type {
   SavedRoom,
 } from './platform/room-storage';
 import type { AppServices } from './services';
+import { i18n } from './i18n';
 import { App } from './App';
 
 const createdRoom: CreatedRoom = {
@@ -350,5 +352,41 @@ describe('App view wiring', () => {
     ]);
     expect(storage.removeRoom).toHaveBeenCalledWith('K7Q2M9');
     expect(storage.removeRoom).not.toHaveBeenCalledWith('ABCD12');
+  });
+
+  it('renders English flows and re-translates a displayed error when the language changes', async () => {
+    const user = userEvent.setup();
+    await i18n.changeLanguage('en');
+    const { services, api } = createHarness([
+      { inviteCode: 'K7Q2M9', hostToken: null },
+    ]);
+    api.getSnapshot.mockRejectedValue(
+      new RoomCrateError({
+        kind: 'api',
+        status: 503,
+        code: 'server_busy',
+        message: '服务端中文提示',
+        retryAfterSeconds: 5,
+      }),
+    );
+
+    render(<App services={services} />);
+
+    expect(screen.getByRole('button', { name: 'Create room' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Invite code')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Enter K7Q2M9' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The server is temporarily unavailable. Try again later. Retry in 5s.',
+    );
+    expect(screen.getByRole('alert')).not.toHaveTextContent('服务端中文提示');
+
+    await act(async () => {
+      await i18n.changeLanguage('zh-CN');
+    });
+
+    expect(screen.getByRole('button', { name: '进入 K7Q2M9' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '服务器暂时无法处理请求，请稍后重试（请 5 秒后重试）',
+    );
   });
 });
