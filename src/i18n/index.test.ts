@@ -132,8 +132,12 @@ describe('live locale switching', () => {
   it('applies a saved locale before the first React render', () => {
     localStorage.setItem(LOCALE_STORAGE_KEY, 'en');
 
-    expect(initializeLocale()).toBe('en');
-    expect(i18n.language).toBe('en');
-    expect(document.documentElement.lang).toBe('en');
+    try {
+      expect(initializeLocale()).toBe('en');
+      expect(i18n.language).toBe('en');
+      expect(document.documentElement.lang).toBe('en');
+    } finally {
+      localStorage.removeItem(LOCALE_STORAGE_KEY);
+    }
   });
 });

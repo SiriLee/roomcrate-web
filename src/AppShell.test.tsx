@@ -52,4 +52,64 @@ describe('AppShell localization', () => {
     expect(localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('en');
     expect(screen.getByLabelText('draft')).toHaveValue('keep this draft');
   });
+
+  it('keeps an appearance save warning after a later language save succeeds', async () => {
+    const originalSetItem = Storage.prototype.setItem;
+    const user = userEvent.setup();
+    render(<AppShell><Draft /></AppShell>);
+    await user.click(screen.getByRole('button', { name: '个性化' }));
+
+    Storage.prototype.setItem = function setItem(key: string, value: string) {
+      if (key === 'roomcrate.appearance.v1') {
+        throw new Error('quota');
+      }
+      return originalSetItem.call(this, key, value);
+    };
+    try {
+      await user.click(screen.getByRole('button', { name: '浅色' }));
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        '无法保存外观，本次使用仍然有效。',
+      );
+
+      await user.click(screen.getByRole('button', { name: 'English' }));
+
+      expect(screen.getByRole('heading', { name: 'Customize' })).toBeInTheDocument();
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Could not save appearance. Your changes still apply for this session.',
+      );
+      expect(screen.queryByText(/language preference/)).toBeNull();
+    } finally {
+      Storage.prototype.setItem = originalSetItem;
+    }
+  });
+
+  it('keeps a language save warning after a later appearance save succeeds', async () => {
+    const originalSetItem = Storage.prototype.setItem;
+    const user = userEvent.setup();
+    let failLanguage = true;
+    Storage.prototype.setItem = function setItem(key: string, value: string) {
+      if (key === LOCALE_STORAGE_KEY && failLanguage) {
+        throw new Error('quota');
+      }
+      return originalSetItem.call(this, key, value);
+    };
+    try {
+      render(<AppShell><Draft /></AppShell>);
+      await user.click(screen.getByRole('button', { name: '个性化' }));
+      await user.click(screen.getByRole('button', { name: 'English' }));
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Could not save the language preference. Your choice still applies for this session.',
+      );
+
+      failLanguage = false;
+      await user.click(screen.getByRole('button', { name: 'Dark' }));
+
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Could not save the language preference. Your choice still applies for this session.',
+      );
+      expect(screen.queryByText(/appearance/)).toBeNull();
+    } finally {
+      Storage.prototype.setItem = originalSetItem;
+    }
+  });
 });

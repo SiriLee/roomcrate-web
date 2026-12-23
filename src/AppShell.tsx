@@ -13,19 +13,23 @@ import {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState(readSettings);
-  const [temporary, setTemporary] = useState<'appearance' | 'language' | null>(null);
+  const [saveFailures, setSaveFailures] = useState({
+    appearance: false,
+    language: false,
+  });
   const dialog = useRef<HTMLDialogElement>(null);
   const { t, locale } = useT();
 
   function change(patch: Partial<typeof defaults>) {
     const next = { ...settings, ...patch };
     setSettings(next);
-    setTemporary(saveSettings(next) ? null : 'appearance');
+    const saved = saveSettings(next);
+    setSaveFailures((current) => ({ ...current, appearance: !saved }));
   }
 
   async function changeLanguage(next: Locale) {
     const saved = await setLocale(next);
-    setTemporary(saved ? null : 'language');
+    setSaveFailures((current) => ({ ...current, language: !saved }));
   }
 
   return (
@@ -80,8 +84,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             </button>)}
         </fieldset>
         <small>{t('app.settings.avatarNote')}</small>
-        {temporary === 'appearance' && <p role="alert">{t('app.settings.appearanceSaveFailed')}</p>}
-        {temporary === 'language' && <p role="alert">{t('app.settings.languageSaveFailed')}</p>}
+        {saveFailures.appearance && <p role="alert">{t('app.settings.appearanceSaveFailed')}</p>}
+        {saveFailures.language && <p role="alert">{t('app.settings.languageSaveFailed')}</p>}
       </dialog>
       <AvatarContext.Provider value={settings.avatar}>
         <main>{children}</main>
