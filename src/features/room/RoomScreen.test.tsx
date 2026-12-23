@@ -442,6 +442,27 @@ describe('RoomScreen text sending integration', () => {
 });
 
 describe('RoomScreen file upload integration', () => {
+  function pasteFiles(
+    target: HTMLElement,
+    files: File[],
+    text: string | null = null,
+  ): boolean {
+    const clipboardData = {
+      items: [
+        ...(text === null
+          ? []
+          : [{ kind: 'string', type: 'text/plain', getAsFile: () => null }]),
+        ...files.map((file) => ({
+          kind: 'file',
+          type: file.type,
+          getAsFile: () => file,
+        })),
+      ],
+      files,
+    } as unknown as DataTransfer;
+    return fireEvent.paste(target, { clipboardData });
+  }
+
   it('uploads selected files sequentially with the normalized local label and commits them after the batch', async () => {
     const user = userEvent.setup();
     const { api, storage } = setup(
@@ -507,6 +528,166 @@ describe('RoomScreen file upload integration', () => {
     );
     expect(api.uploadFile).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('list', { name: '房间条目' }).children).toHaveLength(1);
+  });
+
+  it('uploads pasted files directly through the existing queue without touching typed text', async () => {
+    const { api, storage } = setup(
+      snapshotWith([textEntry('e_old', 1, 'old')]),
+    );
+    vi.mocked(storage.getSenderLabel).mockReturnValue('  Alice  ');
+    const screenshot = new File(['image'], 'clipboard.png', { type: 'image/png' });
+    const notes = new File(['notes'], 'notes.pdf', { type: 'application/pdf' });
+    api.uploadFile
+      .mockResolvedValueOnce(
+        fileEntry(
+          'e_pasted_one',
+          2,
+          {
+            name: 'clipboard.png',
+            mime: 'image/png',
+            previewable: true,
+            size: screenshot.size,
+          },
+          'Alice',
+        ),
+      )
+      .mockResolvedValueOnce(
+        fileEntry(
+          'e_pasted_two',
+          3,
+          {
+            name: 'notes.pdf',
+            mime: 'application/pdf',
+            previewable: false,
+            size: notes.size,
+          },
+          'Alice',
+        ),
+      );
+    const textarea = screen.getByLabelText('文本内容');
+    fireEvent.change(textarea, { target: { value: 'draft' } });
+
+    const notPrevented = pasteFiles(
+      textarea,
+      [screenshot, notes],
+      'ignored clipboard text',
+    );
+
+    expect(notPrevented).toBe(false);
+    await waitFor(() => expect(api.uploadFile).toHaveBeenCalledTimes(2));
+    expect(api.uploadFile).toHaveBeenNthCalledWith(
+      1,
+      'K7Q2M9',
+      screenshot,
+      'Alice',
+    );
+    expect(api.uploadFile).toHaveBeenNthCalledWith(
+      2,
+      'K7Q2M9',
+      notes,
+      'Alice',
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole('list', { name: '房间条目' }).children,
+      ).toHaveLength(3),
+    );
+    expect(textarea).toHaveValue('draft');
+    expect(api.sendText).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('选择文件上传')).toBeEnabled();
+  });
+
+  it('ignores pasted files while an upload batch is running, then accepts them once idle', async () => {
+    const user = userEvent.setup();
+    const { api } = setup(snapshotWith([textEntry('e_old', 1, 'old')]));
+    let resolveFirst!: (value: FileEntry) => void;
+    const firstEntry = fileEntry('e_first', 2, {
+      name: 'chosen.txt',
+      mime: 'text/plain',
+      previewable: false,
+    });
+    api.uploadFile.mockReturnValueOnce(
+      new Promise<FileEntry>((resolve) => {
+        resolveFirst = resolve;
+      }),
+    );
+    const chosen = new File(['one'], 'chosen.txt', { type: 'text/plain' });
+    const pasted = new File(['two'], 'pasted.txt', { type: 'text/plain' });
+
+    await user.upload(screen.getByLabelText('选择文件上传'), chosen);
+    const textarea = screen.getByLabelText('文本内容');
+    fireEvent.change(textarea, { target: { value: 'draft' } });
+    expect(screen.getByLabelText('选择文件上传')).toBeDisabled();
+
+    const notPrevented = pasteFiles(textarea, [pasted], 'ignored text');
+
+    expect(notPrevented).toBe(false);
+    expect(api.uploadFile).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('pasted.txt')).toBeNull();
+    expect(textarea).toHaveValue('draft');
+
+    api.uploadFile.mockResolvedValueOnce(
+      fileEntry('e_second', 3, {
+        name: 'pasted.txt',
+        mime: 'text/plain',
+        previewable: false,
+      }),
+    );
+    await act(async () => {
+      resolveFirst(firstEntry);
+    });
+    await waitFor(() =>
+      expect(screen.getByLabelText('选择文件上传')).toBeEnabled(),
+    );
+
+    expect(pasteFiles(textarea, [pasted])).toBe(false);
+
+    await waitFor(() => expect(api.uploadFile).toHaveBeenCalledTimes(2));
+    expect(api.uploadFile).toHaveBeenNthCalledWith(2, 'K7Q2M9', pasted, null);
+    await waitFor(() =>
+      expect(
+        screen.getByRole('list', { name: '房间条目' }).children,
+      ).toHaveLength(3),
+    );
+    expect(textarea).toHaveValue('draft');
+  });
+
+  it('retains a failed pasted file and resends it from the existing retry control', async () => {
+    const user = userEvent.setup();
+    const { api } = setup(snapshotWith([textEntry('e_old', 1, 'old')]));
+    const failed = new File(['payload'], 'failed-paste.bin', {
+      type: 'application/octet-stream',
+    });
+    api.uploadFile
+      .mockRejectedValueOnce(
+        new RoomCrateError({ kind: 'network', message: 'offline' }),
+      )
+      .mockResolvedValueOnce(
+        fileEntry('e_retried', 2, {
+          name: 'failed-paste.bin',
+          mime: 'application/octet-stream',
+          previewable: false,
+        }),
+      );
+    const textarea = screen.getByLabelText('文本内容');
+
+    pasteFiles(textarea, [failed]);
+
+    expect(await screen.findByText('上传失败')).toBeInTheDocument();
+    expect(screen.getByText('failed-paste.bin')).toBeInTheDocument();
+    expect(api.uploadFile).toHaveBeenCalledExactlyOnceWith(
+      'K7Q2M9',
+      failed,
+      null,
+    );
+
+    await user.click(screen.getByRole('button', { name: '重试失败文件' }));
+
+    await waitFor(() => expect(api.uploadFile).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText('上传失败')).toBeNull());
+    expect(
+      screen.getByRole('list', { name: '房间条目' }).children,
+    ).toHaveLength(2);
   });
 });
 

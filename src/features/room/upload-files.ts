@@ -28,3 +28,20 @@ export function collectDroppedFiles(dataTransfer: DataTransfer): File[] {
   }
   return files;
 }
+
+export function collectClipboardFiles(dataTransfer: DataTransfer): File[] {
+  const files: File[] = [];
+  for (const item of Array.from(dataTransfer.items ?? [])) {
+    if (item.kind !== 'file') {
+      continue;
+    }
+    const file = item.getAsFile?.();
+    if (file !== null && file !== undefined) {
+      files.push(file);
+    }
+  }
+  if (files.length > 0) {
+    return files;
+  }
+  return Array.from(dataTransfer.files ?? []);
+}
