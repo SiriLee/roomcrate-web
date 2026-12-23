@@ -171,3 +171,87 @@ describe('TextComposer', () => {
     expect(screen.getByRole('button', { name: '发送' })).toBeDisabled();
   });
 });
+
+describe('TextComposer pasted attachments', () => {
+  function clipboard(files: File[], text: string | null = null): DataTransfer {
+    return {
+      items: [
+        ...(text === null
+          ? []
+          : [{ kind: 'string', type: 'text/plain', getAsFile: () => null }]),
+        ...files.map((file) => ({
+          kind: 'file',
+          type: file.type,
+          getAsFile: () => file,
+        })),
+      ],
+      files,
+    } as unknown as DataTransfer;
+  }
+
+  it('hands pasted files to the upload handler instead of inserting clipboard text', () => {
+    const onSend = vi.fn();
+    const onPasteFiles = vi.fn();
+    render(
+      <TextComposer
+        disabled={false}
+        onSend={onSend}
+        onPasteFiles={onPasteFiles}
+      />,
+    );
+    const textarea = screen.getByLabelText('文本内容');
+    fireEvent.change(textarea, { target: { value: 'draft' } });
+    const image = new File(['image'], 'image.png', { type: 'image/png' });
+    const document = new File(['pdf'], 'notes.pdf', {
+      type: 'application/pdf',
+    });
+
+    const notPrevented = fireEvent.paste(textarea, {
+      clipboardData: clipboard([image, document], 'ignored text'),
+    });
+
+    expect(notPrevented).toBe(false);
+    expect(onPasteFiles).toHaveBeenCalledExactlyOnceWith([image, document]);
+    expect(onSend).not.toHaveBeenCalled();
+    expect(textarea).toHaveValue('draft');
+  });
+
+  it('leaves text-only paste to the browser and does not call the upload handler', () => {
+    const onPasteFiles = vi.fn();
+    render(
+      <TextComposer
+        disabled={false}
+        onSend={vi.fn()}
+        onPasteFiles={onPasteFiles}
+      />,
+    );
+    const textarea = screen.getByLabelText('文本内容');
+
+    const notPrevented = fireEvent.paste(textarea, {
+      clipboardData: clipboard([], 'plain text'),
+    });
+
+    expect(notPrevented).toBe(true);
+    expect(onPasteFiles).not.toHaveBeenCalled();
+  });
+
+  it('blocks pasted files without calling upload when the composer is disabled', () => {
+    const onPasteFiles = vi.fn();
+    render(
+      <TextComposer
+        disabled
+        onSend={vi.fn()}
+        onPasteFiles={onPasteFiles}
+      />,
+    );
+    const textarea = screen.getByLabelText('文本内容');
+    const file = new File(['x'], 'x.txt', { type: 'text/plain' });
+
+    const notPrevented = fireEvent.paste(textarea, {
+      clipboardData: clipboard([file]),
+    });
+
+    expect(notPrevented).toBe(false);
+    expect(onPasteFiles).not.toHaveBeenCalled();
+  });
+});

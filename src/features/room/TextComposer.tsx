@@ -1,15 +1,21 @@
-import { useState, type FormEvent } from 'react';
+import {
+  useState,
+  type ClipboardEvent,
+  type FormEvent,
+} from 'react';
 
 import {
   errorMessage,
   RoomCrateError,
 } from '../../api/errors';
 import type { Entry } from '../../domain/types';
+import { collectClipboardFiles } from './upload-files';
 import type { OperationResult } from './useRoomController';
 
 export interface TextComposerProps {
   disabled: boolean;
   onSend(text: string): Promise<OperationResult<Entry>>;
+  onPasteFiles?(files: File[]): void;
 }
 
 const WRAP_STYLE = {
@@ -17,10 +23,26 @@ const WRAP_STYLE = {
   overflowWrap: 'anywhere',
 } as const;
 
-export function TextComposer({ disabled, onSend }: TextComposerProps) {
+export function TextComposer({
+  disabled,
+  onSend,
+  onPasteFiles,
+}: TextComposerProps) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const files = collectClipboardFiles(event.clipboardData);
+    if (files.length === 0) {
+      return;
+    }
+    event.preventDefault();
+    if (disabled) {
+      return;
+    }
+    onPasteFiles?.(files);
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -75,6 +97,7 @@ export function TextComposer({ disabled, onSend }: TextComposerProps) {
         disabled={disabled}
         style={WRAP_STYLE}
         onChange={(event) => setText(event.target.value)}
+        onPaste={handlePaste}
       />
       <button type="submit" disabled={disabled || sending}>
         发送

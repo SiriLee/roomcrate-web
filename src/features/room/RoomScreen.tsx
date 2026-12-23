@@ -251,6 +251,12 @@ export function RoomScreen(props: RoomScreenProps) {
           />
           <TextComposer
             disabled={actionsDisabled}
+            onPasteFiles={(files) => {
+              if (actionsDisabled || uploadQueue.busy) {
+                return;
+              }
+              void uploadQueue.addFiles(files);
+            }}
             onSend={async (text) => {
               const result = await controller.sendText(
                 text,

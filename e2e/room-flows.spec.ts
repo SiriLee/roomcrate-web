@@ -502,4 +502,45 @@ test.describe('RoomCrate browser flows', () => {
       await memberContext.close();
     }
   });
+
+  test('pasting files into the room text box uploads them directly and keeps typed text', async ({
+    page,
+  }) => {
+    const backend = await installFakeRoomServer(page);
+    await page.goto('/');
+    await page.getByRole('button', { name: '创建房间' }).click();
+    await page.getByRole('button', { name: '进入房间' }).click();
+    const textarea = page.getByLabel('文本内容');
+    await textarea.fill('draft remains');
+    await textarea.focus();
+
+    await page.evaluate(() => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(
+        new File([new Uint8Array([1, 2, 3])], 'pasted.bin', {
+          type: 'application/octet-stream',
+        }),
+      );
+      dataTransfer.items.add(
+        new File(['pasted notes'], 'pasted.txt', { type: 'text/plain' }),
+      );
+      (document.activeElement as HTMLElement).dispatchEvent(
+        new ClipboardEvent('paste', {
+          clipboardData: dataTransfer,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+
+    const entries = page.getByRole('list', { name: '房间条目' });
+    await expect(entries.getByText('pasted.bin')).toBeVisible();
+    await expect(entries.getByText('pasted.txt')).toBeVisible();
+    expect(backend.uploadLog.map((item) => item.name)).toEqual([
+      'pasted.bin',
+      'pasted.txt',
+    ]);
+    await expect(textarea).toHaveValue('draft remains');
+    await expect(page.getByRole('list', { name: '上传队列' })).toHaveCount(0);
+  });
 });
