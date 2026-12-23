@@ -132,7 +132,7 @@ async function readBlobBytes(blob: Blob): Promise<number[]> {
 }
 
 describe('RoomApi createRoom', () => {
-  it('posts without credentials or a body and maps the created room', async () => {
+  it('posts with same-origin credentials and no body, mapping the created room', async () => {
     const { api, calls } = setup(() => jsonResponse(createdDto, 201));
 
     const room: CreatedRoom = await api.createRoom();
@@ -141,7 +141,7 @@ describe('RoomApi createRoom', () => {
     expect(calls[0].url).toBe('/api/v1/rooms');
     expect(calls[0].init).toMatchObject({
       method: 'POST',
-      credentials: 'omit',
+      credentials: 'same-origin',
     });
     expect(calls[0].init?.body).toBeUndefined();
     expect(headersOf(calls[0].init)).toEqual({});
@@ -187,7 +187,7 @@ describe('RoomApi snapshot and text', () => {
     expect(calls[0].url).toBe('/api/v1/room/entries');
     expect(calls[0].init).toMatchObject({
       method: 'GET',
-      credentials: 'omit',
+      credentials: 'same-origin',
     });
     expect(headersOf(calls[0].init)).toEqual({
       'X-Room-Code': 'K7Q2M9',
@@ -278,7 +278,7 @@ describe('RoomApi snapshot and text', () => {
     expect(calls[0].url).toBe('/api/v1/room/text');
     expect(calls[0].init).toMatchObject({
       method: 'POST',
-      credentials: 'omit',
+      credentials: 'same-origin',
     });
     expect(headersOf(calls[0].init)).toEqual({
       'X-Room-Code': 'K7Q2M9',
@@ -331,7 +331,7 @@ describe('RoomApi uploadFile', () => {
     expect(calls[0].url).toBe('/api/v1/room/files');
     expect(calls[0].init).toMatchObject({
       method: 'POST',
-      credentials: 'omit',
+      credentials: 'same-origin',
     });
     expect(headersOf(calls[0].init)).toEqual({
       'X-Room-Code': 'K7Q2M9',
@@ -408,7 +408,7 @@ describe('RoomApi host operations and download', () => {
     expect(calls[0].url).toBe('/api/v1/room/entries/e_a%2Fb%20c');
     expect(calls[0].init).toMatchObject({
       method: 'DELETE',
-      credentials: 'omit',
+      credentials: 'same-origin',
     });
     expect(headersOf(calls[0].init)).toEqual({
       'X-Host-Token': 'host-token',
@@ -424,7 +424,7 @@ describe('RoomApi host operations and download', () => {
     expect(calls[0].url).toBe('/api/v1/room/close');
     expect(calls[0].init).toMatchObject({
       method: 'POST',
-      credentials: 'omit',
+      credentials: 'same-origin',
     });
     expect(headersOf(calls[0].init)).toEqual({
       'X-Host-Token': 'host-token',
@@ -447,7 +447,7 @@ describe('RoomApi host operations and download', () => {
     expect(calls[0].url).not.toContain('?');
     expect(calls[0].init).toMatchObject({
       method: 'GET',
-      credentials: 'omit',
+      credentials: 'same-origin',
     });
     expect(headersOf(calls[0].init)).toEqual({
       'X-Room-Code': 'K7Q2M9',

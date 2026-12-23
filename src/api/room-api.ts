@@ -156,7 +156,7 @@ export function createHttpRoomApi(
         {
           method: 'POST',
           headers: {},
-          credentials: 'omit',
+          credentials: 'same-origin',
         },
         parseCreatedRoomDto,
       );
@@ -168,7 +168,7 @@ export function createHttpRoomApi(
         {
           method: 'GET',
           headers: { 'X-Room-Code': inviteCode },
-          credentials: 'omit',
+          credentials: 'same-origin',
         },
         parseSnapshotDto,
       );
@@ -183,7 +183,7 @@ export function createHttpRoomApi(
             'X-Room-Code': inviteCode,
             'Content-Type': 'application/json',
           },
-          credentials: 'omit',
+          credentials: 'same-origin',
           body: JSON.stringify({ text, sender_label: senderLabel }),
         },
         parseEntryEnvelopeDto,
@@ -205,7 +205,7 @@ export function createHttpRoomApi(
         {
           method: 'POST',
           headers: { 'X-Room-Code': inviteCode },
-          credentials: 'omit',
+          credentials: 'same-origin',
           body: form,
         },
         parseEntryEnvelopeDto,
@@ -218,7 +218,7 @@ export function createHttpRoomApi(
         {
           method: 'DELETE',
           headers: { 'X-Host-Token': hostToken },
-          credentials: 'omit',
+          credentials: 'same-origin',
         },
       );
     },
@@ -227,7 +227,7 @@ export function createHttpRoomApi(
       return requestEmpty('/room/close', {
         method: 'POST',
         headers: { 'X-Host-Token': hostToken },
-        credentials: 'omit',
+        credentials: 'same-origin',
       });
     },
 
@@ -241,7 +241,7 @@ export function createHttpRoomApi(
       return requestBlob(url, {
         method: 'GET',
         headers: { 'X-Room-Code': inviteCode },
-        credentials: 'omit',
+        credentials: 'same-origin',
       });
     },
   };
