@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 安全问题
+    url: https://github.com/narrandi/roomcrate-web/security/advisories/new
+    about: 请勿通过公开 Issue 报告安全漏洞。
+  - name: 后端问题（roomcrate-server）
+    url: https://github.com/narrandi/roomcrate-server/issues
+    about: API、部署或服务端行为问题请在 roomcrate-server 仓库反馈。
